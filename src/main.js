@@ -17,7 +17,7 @@ const scene = new THREE.Scene(); scene.matrixWorldAutoUpdate = true;
 const camera = new THREE.PerspectiveCamera(74, 1, .04, 160); camera.rotation.order = 'YXZ';
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
 
-let done = 0; const L = await loadLevel(lite, () => { $('bar').style.transform = `scaleX(${++done / 7})`; }).catch(e => { $('status').textContent = 'The map files did not load (' + e.message + '). Reload to try again.'; throw e; });
+let done = 0; const L = await loadLevel(lite, () => { $('bar').style.transform = `scaleX(${++done / 8})`; }).catch(e => { $('status').textContent = 'The map files did not load (' + e.message + '). Reload to try again.'; throw e; });
 const P = L.meta.poi, Zn = [['Level 0', 'The Lobby'], ['The Blackout', 'Find the exit'], ['Poolrooms', 'Level 37'], ['The Garage', 'Level 1'], ['Pipeworks', 'Level 2'], ['The Hotel', 'Level 5'], ['The Party', 'Everyone left'], ['The Exit', 'You made it?']];
 
 // ── uniforms and materials

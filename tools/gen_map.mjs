@@ -225,6 +225,10 @@ const B2=N*2,block=new Uint8Array(B2*B2);
 for(const p of prims){let hx=p.hx,hy=p.hy,hz=p.hz;if(p.t==2){hx=p.hy;hy=p.hx}else if(p.t==3){hz=p.hy;hy=p.hx}if(p.t==0&&p.yaw){const c=Math.abs(Math.cos(p.yaw)),s=Math.abs(Math.sin(p.yaw));[hx,hz]=[hx*c+hz*s,hx*s+hz*c]}
   if(Math.min(hx,hz)<.045&&Math.max(hx,hz)<.6)continue;if(p.t==4&&hx<.25)continue;const f=op(p.x/S|0,p.z/S|0)?fl[I(p.x/S|0,p.z/S|0)]:0;if(p.y+hy<f+.3||p.y-hy>f+1.85)continue;
   for(let z=Math.floor((p.z-hz)*4+.3);z<=Math.floor((p.z+hz)*4-.3);z++)for(let x=Math.floor((p.x-hx)*4+.3);x<=Math.floor((p.x+hx)*4-.3);x++)if(x>=0&&z>=0&&x<B2&&z<B2)block[z*B2+x]=1}
+// solid shapes for hand and body contact in VR: [type, x, y, z, hx, hy, hz, yaw], and arches [9, axis, u0, w0, w1, radius, spring height]
+const shapes=prims.filter(p=>!(p.t<4&&p.hx<.02&&p.hz<.02)&&Math.max(p.hx,p.hy,p.hz)>.1&&!(p.t>0&&p.t<4&&p.hx<.02)).map(p=>[p.t,p.x,p.y,p.z,p.hx,p.hy,p.hz,p.yaw].map(v=>+v.toFixed(3)));
+for(const{x0,z0,x1,z1,ax}of arches){const r=(ax?x1-x0+1:z1-z0+1)*S/2;shapes.push([9,ax,(ax?x0:z0)*S,(ax?z0:x0)*S,(ax?z1+1:x1+1)*S,r,3-r])}
+fs.writeFileSync('assets/shapes.json',JSON.stringify(shapes));
 // ───────── walk graph, points of interest, tour
 const walk=(x,z)=>op(x,z)&&!block[(z*2)*B2+x*2]&&!block[(z*2+1)*B2+x*2+1]&&!block[(z*2)*B2+x*2+1]&&!block[(z*2+1)*B2+x*2]&&fl[I(x,z)]>-1.4&&ce[I(x,z)]-fl[I(x,z)]>1.95;
 const clear=A(Uint8Array);for(let z=1;z<N-1;z++)for(let x=1;x<N-1;x++){let c=0;for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++)if(!walk(x+a,z+b))c++;clear[I(x,z)]=c}

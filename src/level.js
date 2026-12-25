@@ -4,11 +4,11 @@ export const cell = (L, x, z) => { const i = Math.floor(x * 2), j = Math.floor(z
 export async function loadLevel(lite, progress) {
   const get = async (u, t = 'arrayBuffer') => { const r = await fetch(new URL('../assets/' + u, import.meta.url)); if (!r.ok) throw Error(`${u}: HTTP ${r.status}`); const d = await r[t](); progress(); return d; };
   const bmp = async u => createImageBitmap(await get(u, 'blob'), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  const [meta, gz, albedo, surface, light, flick, dir] = await Promise.all([get('world.json', 'json'), get('world.bin.gz'), bmp('albedo.webp'), bmp('surface.webp'), bmp(lite ? 'light_half.jpg' : 'light.jpg'), bmp('flicker.jpg'), bmp('lightdir.jpg')]);
+  const [meta, gz, albedo, surface, light, flick, dir, shapes] = await Promise.all([get('world.json', 'json'), get('world.bin.gz'), bmp('albedo.webp'), bmp('surface.webp'), bmp(lite ? 'light_half.jpg' : 'light.jpg'), bmp('flicker.jpg'), bmp('lightdir.jpg'), get('shapes.json', 'json')]);
   const h = new Uint8Array(gz, 0, 2); // some hosts unzip .gz on the way
   const raw = h[0] === 0x1f && h[1] === 0x8b ? await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : gz;
   const arr = (n, T) => { const [o, l] = meta.off[n]; return new T(raw, o, l / T.BYTES_PER_ELEMENT); };
-  const L = { meta, solid: arr('solid', Uint8Array), floor: arr('floor', Float32Array), ceil: arr('ceil', Float32Array), mats: arr('mats3', Uint8Array), zone: arr('zone', Uint8Array), water: arr('water', Float32Array), block: arr('block', Uint8Array), tour: arr('tour', Float32Array), pvs: arr('pvs', Uint8Array), amb: arr('amb', Uint8Array) };
+  const L = { meta, shapes, solid: arr('solid', Uint8Array), floor: arr('floor', Float32Array), ceil: arr('ceil', Float32Array), mats: arr('mats3', Uint8Array), zone: arr('zone', Uint8Array), water: arr('water', Float32Array), block: arr('block', Uint8Array), tour: arr('tour', Float32Array), pvs: arr('pvs', Uint8Array), amb: arr('amb', Uint8Array) };
   const N = 240, N2 = N * N;
   const layers = async (img, size) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d', { willReadFrequently: true }); const d = new Uint8Array(size * size * 64); const s = img.width / 4;
     for (let i = 0; i < 16; i++) { g.drawImage(img, i % 4 * s, (i >> 2) * s, s, s, 0, 0, size, size); d.set(g.getImageData(0, 0, size, size).data, i * size * size * 4); if (i % 4 === 3) await new Promise(r => setTimeout(r)); }
