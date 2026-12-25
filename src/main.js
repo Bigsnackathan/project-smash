@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import { loadLevel, lampGeometry, waterGeometry, canStand, floorAt, cell } from './level.js';
+import * as SH from './shaders.js';
+import { Sound } from './audio.js';
+import { setupVR } from './vr.js';
+
+const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
+const headset = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent), phone = !headset && matchMedia('(pointer: coarse)').matches;
+const tier = Q.get('q') || (headset || phone ? 'lite' : 'high'), lite = tier === 'lite';
+const canvas = $('view');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: headset || phone, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('test') }); }
+catch (e) { $('status').textContent = 'This browser could not start WebGL 2, which the map needs.'; throw e; }
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.setClearColor(0, 1);
+renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1);
+const scene = new THREE.Scene(); scene.matrixWorldAutoUpdate = true;
+const camera = new THREE.PerspectiveCamera(74, 1, .04, 160); camera.rotation.order = 'YXZ';
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+
+let done = 0; const L = await loadLevel(lite, () => { $('bar').style.transform = `scaleX(${++done / 7})`; }).catch(e => { $('status').textContent = 'The map files did not load (' + e.message + '). Reload to try again.'; throw e; });
+const P = L.meta.poi, Zn = [['Level 0', 'The Lobby'], ['The Blackout', 'Find the exit'], ['Poolrooms', 'Level 37'], ['The Garage', 'Level 1'], ['Pipeworks', 'Level 2'], ['The Hotel', 'Level 5'], ['The Party', 'Everyone left'], ['The Exit', 'You made it?']];
+
+// ── uniforms and materials
+const U = { uTime: { value: 0 }, uMain: { value: 1 }, uExposure: { value: 2 }, uDirect: { value: 0 }, uClay: { value: 0 }, uFlashOn: { value: 0 }, uLmRange: { value: L.meta.lmRange }, uFlRange: { value: L.meta.flRange }, uSig: { value: new THREE.Vector3(1, 1, 1) }, uFlashPos: { value: new THREE.Vector3() }, uFlashDir: { value: new THREE.Vector3(0, 0, -1) }, uHit: { value: new THREE.Vector3() }, uHitC: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uAlb: { value: L.meta.albedo.map(a => new THREE.Vector3(...a)) }, uLmV: { value: L.meta.LM / L.meta.lmH } };
+for (const k in L.tex) U[k] = { value: L.tex[k] };
+const mat = (v, f, defs = {}, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, ...(o.uniforms || {}) }, vertexShader: v, fragmentShader: f, defines: { HAZE: lite ? 2 : 7, REFL: lite ? 18 : 56, ...defs }, side: o.side ?? THREE.FrontSide, transparent: !!o.transparent, depthWrite: o.depthWrite ?? true, depthTest: o.depthTest ?? true, premultipliedAlpha: !!o.pre, blending: o.pre ? THREE.CustomBlending : THREE.NormalBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+const mMatte = mat(SH.surfV, SH.surfF), mShiny = mat(SH.surfV, SH.surfF, { REFLECT: 1 }), mProp = mat(SH.surfV, SH.surfF, { PROP: 1 }), mLamp = mat(SH.lampV, SH.lampF), mWater = mat(SH.waterV, SH.waterF, lite ? {} : { COLS: 1 }, { transparent: true, depthWrite: false, pre: true });
+const dyn = (col, emit = 0) => mat(SH.dynV, SH.dynF, {}, { uniforms: { uCol: { value: new THREE.Color(...col) }, uEmit: { value: emit } } });
+
+// ── level meshes, one set per 10 m chunk
+const parts = L.meta.chunks.map((c, k) => { const r = []; const add = (g, m) => { const o = new THREE.Mesh(g, m); o.matrixAutoUpdate = false; scene.add(o); r.push(o); }; if (c[1]) add(L.part(L.wAttr, L.wIdx, c[0], c[1]), mMatte); if (c[3]) add(L.part(L.wAttr, L.wIdx, c[2], c[3]), mShiny); const p = L.meta.pChunk[k]; if (p[1]) add(L.part(L.pAttr, L.pIdx, p[0], p[1]), mProp); return r; });
+const lamps = new THREE.Mesh(lampGeometry(L), mLamp); lamps.frustumCulled = false; scene.add(lamps);
+const water = new THREE.Mesh(waterGeometry(L), mWater); water.frustumCulled = false; water.renderOrder = 5; scene.add(water);
+{ const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = '#1a0202'; g.fillRect(0, 0, 256, 112); g.fillStyle = '#fff'; g.font = '700 84px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('EXIT', 128, 60); const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
+  const m = mat('out vec2 u; out vec3 vP; void main(){ u=uv; vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', SH.common + 'uniform sampler2D uS; in vec2 u; in vec3 vP; out vec4 oC; void main(){ float k=texture(uS,u).r; oC=finish(haze(mix(vec3(.12,.002,.002),vec3(2.6,.12,.07),k)*uSig.z*1.4,vP),1.); }', {}, { uniforms: { uS: { value: t } } });
+  for (const s of L.meta.signs) { const o = new THREE.Mesh(new THREE.PlaneGeometry(.44, .19), m); o.position.set(...s.p); o.lookAt(s.p[0] + s.n[0], s.p[1], s.p[2] + s.n[1]); scene.add(o); } }
+// dust
+const dustN = lite ? 160 : 700, dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: dustN * 3 }, Math.random), 3));
+const dust = new THREE.Points(dg, mat('uniform vec3 uCam; uniform float uTime; out vec3 vP; out float a; void main(){ vec3 b=vec3(9.,3.4,9.); vec3 p=position*b+vec3(sin(uTime*.13+position.y*40.)*.3,-uTime*.018,cos(uTime*.11+position.x*50.)*.3); p=mod(p-uCam+b*.5,b)-b*.5+uCam; vP=p; vec4 v=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; float d=-v.z; a=smoothstep(.3,.9,d)*smoothstep(4.5,2.5,d); gl_PointSize=clamp(projectionMatrix[1][1]*2.6/d,1.,4.); }',
+  SH.common + 'in vec3 vP; in float a; out vec4 oC; void main(){ vec2 p=gl_PointCoord-.5; vec3 l; vec4 q=finish((ambient(vP.xz)*.5+flashAt(vP,l)*.5),1.); oC=vec4(q.rgb,a*.32*smoothstep(.5,.1,length(p))); }', {}, { transparent: true, depthWrite: false })); dust.frustumCulled = false; dust.renderOrder = 8; scene.add(dust);
+
+// ── post chain (screen only; the headset path shades straight to the display)
+const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); fsQuad.frustumCulled = false; const fsScene = new THREE.Scene(); fsScene.add(fsQuad);
+const pm = (f, u) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SH.fsV, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false, defines: { HAZE: 1 } });
+const mDown = pm(SH.downF, { uT: { value: null }, uPx: { value: new THREE.Vector2() } }), mUp = pm(SH.upF, { uT: { value: null }, uB: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: .6 } }), mFin = pm(SH.finalF, { ...U, uT: { value: null }, uB: { value: null }, uFx: { value: 1 } });
+let hdr, mips = [], ups = [], scale = +(Q.get('scale') || 1), W = 0, H = 0; const post = !(headset || phone);
+const rt = (w, h, s = 0) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: s, depthBuffer: s > 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+function resize() {
+  if (renderer.xr.isPresenting) return; const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.25 : 1.75) * scale); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 84 : 72; camera.updateProjectionMatrix();
+  const b = renderer.getDrawingBufferSize(new THREE.Vector2()); W = b.x; H = b.y; if (!post) return; hdr?.dispose(); [...mips, ...ups].forEach(r => r.dispose()); hdr = rt(W, H, 4); mips = []; ups = []; for (let i = 0, a = W, c = H; i < 6 && Math.min(a, c) > 12; i++) { a = Math.max(1, a >> 1); c = Math.max(1, c >> 1); mips.push(rt(a, c)); ups.push(rt(a, c)); }
+}
+addEventListener('resize', resize); resize();
+const pass = (m, t) => { fsQuad.material = m; renderer.setRenderTarget(t); renderer.render(fsScene, fsCam); };
+function draw() {
+  if (renderer.xr.isPresenting) { U.uDirect.value = 1; renderer.clear(); renderer.render(scene, camera); return; }
+  if (!post) { U.uDirect.value = 1; renderer.setRenderTarget(null); renderer.clear(); renderer.render(scene, camera); return; }
+  U.uDirect.value = 0; renderer.setRenderTarget(hdr); renderer.clear(); renderer.render(scene, camera);
+  let s = hdr; for (const m of mips) { mDown.uniforms.uT.value = s.texture; mDown.uniforms.uPx.value.set(1 / s.width, 1 / s.height); pass(mDown, m); s = m; }
+  for (let i = mips.length - 2; i >= 0; i--) { mUp.uniforms.uT.value = s.texture; mUp.uniforms.uB.value = mips[i].texture; mUp.uniforms.uPx.value.set(1 / s.width, 1 / s.height); pass(mUp, ups[i]); s = ups[i]; }
+  mFin.uniforms.uT.value = hdr.texture; mFin.uniforms.uB.value = s.texture; pass(mFin, null);
+}
+
+// ── state
+const S = { mode: 'title', yaw: 0, pitch: 0, vy: 0, keys: {}, flash: false, power: 1, powerT: 1, tourS: 0, free: false, bob: 0, zone: -1, foot: 0, time: 0, ui: true };
+const pos = rig.position, sound = new Sound(), eye = 1.66, head = new THREE.Vector3(), fwd = new THREE.Vector3();
+function goto(k) { const p = P[k]; pos.set(...p.p); S.yaw = p.yaw; S.pitch = 0; S.vy = 0; S.free = false; S.zone = -1; if (S.mode === 'tour') S.mode = 'walk'; if (renderer.xr.isPresenting) { vr.face(p.yaw); } }
+function setFlash(v = !S.flash) { S.flash = v; sound.noise(3000, .1, .03, 'bandpass'); sync(); }
+function setPower(v = !S.powerT) { S.powerT = v ? 1 : 0; S.powerAt = S.time; sound.clunk(); if (!v) setTimeout(() => setFlash(true), 900); sync(); }
+function setTour(v = S.mode !== 'tour') { S.mode = v ? 'tour' : 'walk'; if (v) { let b = 1e9; const T = L.tour; for (let i = 0; i < T.length / 3; i++) { const d = Math.hypot(T[i * 3] - pos.x, T[i * 3 + 2] - pos.z); if (d < b) { b = d; S.tourS = i; } } S.free = false; } else pos.y = floorAt(L, pos.x, pos.z); sync(); }
+const tourAt = (s, o) => { const T = L.tour, n = T.length / 3 - 1; s = Math.max(0, Math.min(n - .001, s)); const i = s | 0, f = s - i; return o.set(T[i * 3] + (T[i * 3 + 3] - T[i * 3]) * f, T[i * 3 + 1] + (T[i * 3 + 4] - T[i * 3 + 1]) * f, T[i * 3 + 2] + (T[i * 3 + 5] - T[i * 3 + 2]) * f); };
+const lumAt = (x, z) => { const i = cell(L, x, z); if (i < 0) return .3; const a = L.amb, o = (Math.floor(i / 240) * 480 + i % 240) * 4, d = (v, r) => Math.pow(v / 255, 2.2) * r, R = U.uLmRange.value, F = U.uFlRange.value, s = U.uSig.value; return (.3 * d(a[o], R) + .6 * d(a[o + 1], R) + .1 * d(a[o + 2], R)) * U.uMain.value + d(a[o + 960], F) * s.x + d(a[o + 961], F) * s.y + d(a[o + 962], F) * s.z * .5; };
+
+const A = new THREE.Vector3(), B = new THREE.Vector3(); let last = 0, expo = 2, drop = 0;
+function lights(t, dt) {
+  const n = Math.sin(t * 13.1) * Math.sin(t * 7.7 + 1) + Math.sin(t * 31.7) * .5, slow = Math.sin(t * .63) + Math.sin(t * .41 + 2);
+  let a = slow > .55 ? (n > .1 ? 1 : .08) : .96 + .04 * Math.sin(t * 60), b = Math.sin(t * .9 + 1) > .4 ? (Math.sin(t * 23) * Math.sin(t * 9.3) > 0 ? .25 : 1) : 1;
+  const e = t - (S.powerAt ?? -9); let m = S.powerT; if (e < 1.1) m = S.powerT ? (e < .15 ? .7 : e < .5 ? .05 : e < .6 ? .8 : e < .8 ? .2 : 1) : (e < .12 ? .3 : e < .25 ? 1 : e < .4 ? .1 : e < .55 ? .5 : 0); S.power = m;
+  U.uMain.value = m; U.uSig.value.set(a * m, b * m, 1 + (1 - m) * 1.6);
+}
+function step(dt, t) {
+  const xr = renderer.xr.isPresenting; lights(t, dt);
+  if (xr) vr.update(dt, t);
+  else if (S.mode === 'tour' || S.mode === 'title') {
+    S.tourS += dt * (S.mode === 'title' ? .9 : 4.4); if (S.tourS > L.tour.length / 3 - 8) S.tourS = 0; tourAt(S.tourS, pos); tourAt(S.tourS + 7, A); const ty = Math.atan2(pos.x - A.x, pos.z - A.z) + Math.sin(t * .23) * .22; let d = ty - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += d * Math.min(1, dt * 1.6); S.pitch += (Math.sin(t * .17) * .05 + .015 - S.pitch) * Math.min(1, dt);
+    camera.position.set(0, eye, 0); camera.rotation.set(S.pitch, S.yaw, Math.sin(t * .6) * .004);
+  } else walk(dt, t);
+  scene.updateMatrixWorld(true); (xr ? renderer.xr.getCamera() : camera).getWorldPosition(head); if (xr) camera.getWorldPosition(head);
+  U.uCam.value.copy(head);
+  if (!xr || !vr.torch) { camera.getWorldDirection(fwd); A.set(.16, -.18, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())); U.uFlashPos.value.copy(head).add(A); U.uFlashDir.value.lerp(fwd, 1 - Math.exp(-dt * 14)).normalize(); }
+  U.uFlashOn.value = S.flash ? 1 : 0; U.uTime.value = t; if (S.flash) torchBounce();
+  let l = 0; for (const [x, z] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) { const i = cell(L, head.x + x, head.z + z); l += i >= 0 && !L.solid[i] ? lumAt(head.x + x, head.z + z) : lumAt(head.x, head.z); } l = l / 5 + (S.flash ? .03 : 0);
+  const want = Math.min(9, 1.42 / Math.pow(l + .03, .6)); expo += (want - expo) * (1 - Math.exp(-dt * (want < expo ? 2.6 : 1.1))); U.uExposure.value = expo;
+  // potentially visible chunks
+  const cx = Math.max(0, Math.min(11, Math.floor(head.x / 10))), cz = Math.max(0, Math.min(11, Math.floor(head.z / 10))), row = (cz * 12 + cx) * 144; for (let k = 0; k < 144; k++) { const v = S.free || L.pvs[row + k] === 1; for (const o of parts[k]) o.visible = v; } water.visible = S.free || (head.x > 50 && head.z < 64);
+  const zi = cell(L, head.x, head.z); if (zi >= 0 && !L.solid[zi] && L.zone[zi] !== S.zone) { S.zone = L.zone[zi]; caption(); } sound.update(t, Math.max(0, S.zone), S.power, U.uSig.value.x);
+}
+// the torch lights a spot on the nearest surface, and that spot lights the room
+function torchBounce() { const o = U.uFlashPos.value, d = U.uFlashDir.value, h = U.uHit.value, st = .12; let k = 0, i = cell(L, o.x, o.z), m = 0; for (; k < 130; k++) { h.copy(o).addScaledVector(d, (k + 1) * st); const j = cell(L, h.x, h.z); if (j < 0 || L.solid[j]) { m = L.mats[Math.max(0, i) * 4 + 1]; break; } if (h.y > L.ceil[j]) { m = L.mats[j * 4 + 2]; break; } if (h.y < L.floor[j]) { m = L.mats[j * 4]; break; } i = j; }
+  h.copy(o).addScaledVector(d, k * st); const r = k * st, a = L.meta.albedo[m], p = 2.6 * r * r / (r * r + 2.2); U.uHitC.value.set(a[0] * p, a[1] * p * .95, a[2] * p * .84); }
+function walk(dt, t) {
+  const k = S.keys, f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + (S.ty || 0), s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + (S.tx || 0), run = k.ShiftLeft || k.ShiftRight; const l = Math.max(1, Math.hypot(f, s)), v = (S.free ? 7 : run ? 5.2 : 2.7);
+  A.set((-Math.sin(S.yaw) * f + Math.cos(S.yaw) * s) / l * v, 0, (-Math.cos(S.yaw) * f - Math.sin(S.yaw) * s) / l * v); S.vel ??= new THREE.Vector3(); S.vel.lerp(A, 1 - Math.exp(-dt * 11));
+  if (S.free) { pos.x += S.vel.x * dt; pos.z += S.vel.z * dt; pos.y += (Math.sin(S.pitch) * f * v + ((k.Space ? 1 : 0) - (k.KeyC ? 1 : 0)) * 4) * dt; }
+  else move(S.vel.x * dt, S.vel.z * dt, dt);
+  const sp = Math.hypot(S.vel.x, S.vel.z); S.bob += sp * dt * 2.1; if (!S.free && S.bob - S.foot > Math.PI && sp > .6) { S.foot = S.bob; stepSound(); }
+  camera.position.set(0, eye + (S.free ? 0 : Math.abs(Math.sin(S.bob)) * -.022 * Math.min(1, sp / 2)), 0); camera.rotation.set(S.pitch, S.yaw, 0);
+}
+function stepSound() { const i = cell(L, pos.x, pos.z); if (i >= 0) sound.step(L.mats[i * 4], L.water[i] > -9 && pos.y < L.water[i]); }
+export function move(dx, dz, dt, off = null) { // off = head offset from the rig (VR)
+  const ox = off ? off.x : 0, oz = off ? off.z : 0, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .1)); let g = pos.y;
+  for (let i = 0; i < n; i++) { const x = pos.x + ox, z = pos.z + oz; if (canStand(L, x + dx / n, z, g)) pos.x += dx / n; if (canStand(L, pos.x + ox, z + dz / n, g)) pos.z += dz / n; g = Math.max(g - .5, floorAt(L, pos.x + ox, pos.z + oz)); }
+  const f = floorAt(L, pos.x + ox, pos.z + oz); if (pos.y < f) { pos.y += (f - pos.y) * (1 - Math.exp(-dt * 13)); if (f - pos.y < .004) pos.y = f; S.vy = 0; } else if (pos.y > f + .001) { if (pos.y - f < .45) { pos.y += (f - pos.y) * (1 - Math.exp(-dt * 13)); S.vy = 0; } else { S.vy -= 9.8 * dt; pos.y = Math.max(f, pos.y + S.vy * dt); if (pos.y === f) { S.vy = 0; stepSound(); } } }
+}
+
+// ── interface
+let capT; function caption() { const z = Zn[S.zone]; $('capName').textContent = z[0]; $('capSub').textContent = z[1]; const c = $('caption'); c.classList.remove('on'); void c.offsetWidth; if (S.mode !== 'title') c.classList.add('on'); clearTimeout(capT); capT = setTimeout(() => c.classList.remove('on'), 5200); }
+function sync() { document.body.dataset.mode = S.mode; const on = (id, v) => $(id).setAttribute('aria-pressed', !!v); on('bFlash', S.flash); on('bPower', S.powerT); on('bTour', S.mode === 'tour'); on('bLight', U.uClay.value > .5); on('bMute', !sound.muted); on('bMap', !$('map').hidden); on('bFree', S.free); }
+function enter(mode) { S.mode = mode; $('title').hidden = true; $('hud').hidden = false; sound.start(); S.zone = -1; if (mode === 'walk') goto(0); else S.tourS = 0; if (mode === 'walk' && !phone) lock(); sync(); }
+const lock = () => { try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => {}); } catch { } };
+const clay = () => { U.uClay.value = 1 - U.uClay.value; sync(); }, mute = () => { sound.mute(!sound.muted); sync(); }, free = () => { S.free = !S.free; if (S.mode === 'tour') S.mode = 'walk'; if (!S.free) { if (canStand(L, pos.x, pos.z, 99)) S.vy = 0; else { let b = 0, bd = 1e9; P.forEach((p, i) => { const d = Math.hypot(p.p[0] - pos.x, p.p[2] - pos.z); if (d < bd) { bd = d; b = i; } }); goto(b); } } sync(); };
+const hideUi = () => { S.ui = !S.ui; document.body.classList.toggle('bare', !S.ui); };
+const mc = $('mapc'); function map(v = $('map').hidden) { $('map').hidden = !v; if (v) { document.exitPointerLock?.(); drawMap(); } sync(); }
+const zc = ['#cdb562', '#6a5a30', '#8fd0d6', '#8d9190', '#c06a34', '#8e2430', '#dd8fb4', '#ffffff']; function drawMap() { const g = mc.getContext('2d'), k = 3; mc.width = mc.height = 720; g.fillStyle = '#100f0b'; g.fillRect(0, 0, 720, 720); for (let i = 0; i < 57600; i++) { if (L.solid[i]) continue; g.fillStyle = L.water[i] > -9 ? '#2f8fb0' : zc[L.zone[i]]; g.fillRect(i % 240 * k, (i / 240 | 0) * k, k, k); } g.fillStyle = '#d3230f'; const x = head.x * 6, y = head.z * 6; g.save(); g.translate(x, y); g.rotate(-S.yaw); g.beginPath(); g.moveTo(0, -15); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.fill(); g.restore(); }
+mc.onclick = e => { const r = mc.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 120, z = (e.clientY - r.top) / r.height * 120; for (let q = 0; q < 3; q += .25) for (let a = 0; a < 6.28; a += .5) { const X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q, i = cell(L, X, Z); if (i >= 0 && !L.solid[i] && canStand(L, X, Z, L.floor[i])) { if (S.mode === 'tour') S.mode = 'walk'; S.free = false; pos.set(X, L.floor[i], Z); S.zone = -1; map(false); return; } } };
+P.forEach((p, i) => { const b = document.createElement('button'); b.innerHTML = `<b>${(i + 1) % 10}</b>`; b.append(p.name); b.onclick = () => { goto(i); map(false); sync(); }; $('places').append(b); });
+$('go').onclick = () => enter('walk'); $('watch').onclick = () => enter('tour'); $('bFlash').onclick = () => setFlash(); $('bPower').onclick = () => setPower(); $('bTour').onclick = () => setTour(); $('bLight').onclick = clay; $('bMute').onclick = mute; $('bMap').onclick = () => map(); $('bFree').onclick = free; $('mapx').onclick = () => map(false);
+const acts = { KeyF: () => setFlash(), KeyL: () => setPower(), KeyT: () => setTour(), KeyG: clay, KeyN: mute, KeyM: () => map(), KeyV: free, KeyH: hideUi };
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || S.mode === 'title') return; if (!e.repeat) { if (acts[e.code]) acts[e.code](); else if (/^Digit\d$/.test(e.code)) { goto((+e.code[5] + 9) % 10); sync(); } } S.keys[e.code] = true; if (S.mode === 'tour' && /^(Key[WASD]|Arrow)/.test(e.code)) setTour(false); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => S.keys[e.code] = false); addEventListener('blur', () => S.keys = {});
+addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas || S.mode === 'tour') return; S.yaw -= e.movementX * .0021; S.pitch = Math.max(-1.5, Math.min(1.5, S.pitch - e.movementY * .0021)); });
+const touch = {}; canvas.addEventListener('pointerdown', e => { if (S.mode === 'title') return; if (e.pointerType === 'mouse') { if (S.mode === 'tour') setTour(false); lock(); return; } if (S.mode === 'tour') setTour(false); touch[e.pointerId] = { x: e.clientX, y: e.clientY, l: e.clientX < innerWidth * .45 }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { const q = touch[e.pointerId]; if (!q) return; const dx = e.clientX - q.x, dy = e.clientY - q.y; if (q.l) { S.tx = Math.max(-1, Math.min(1, dx / 55)); S.ty = Math.max(-1, Math.min(1, -dy / 55)); } else { S.yaw -= dx * .005; S.pitch = Math.max(-1.4, Math.min(1.4, S.pitch - dy * .005)); q.x = e.clientX; q.y = e.clientY; } });
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { if (touch[e.pointerId]?.l) S.tx = S.ty = 0; delete touch[e.pointerId]; });
+
+const vr = setupVR({ renderer, scene, rig, camera, L, S, P, U, dyn, mat, SH, move, goto, setFlash, setPower, sound, stepSound, onStart() { $('title').hidden = true; $('hud').hidden = true; S.mode = 'walk'; sound.start(); goto(0); }, onEnd() { $('hud').hidden = false; camera.position.set(0, eye, 0); resize(); sync(); } });
+vr.button($('vr'), $('vrNote'));
+
+// ── frame loop: lowers render resolution if the GPU cannot keep up
+let slow = 0, fast = 0;
+function frame(ms) {
+  const t = ms / 1000, raw = t - last, dt = Math.min(.05, raw); last = t; S.time = t; step(dt, t); draw();
+  if (!renderer.xr.isPresenting && !Q.has('scale') && raw < .5) { slow = raw > .024 ? slow + 1 : Math.max(0, slow - 1); if (slow > 45 && scale > .5) { scale *= .85; slow = 0; resize(); } }
+}
+$('load').hidden = true; $('menu').hidden = false; document.body.dataset.mode = 'title';
+window.showcase = { S, L, U, P, pos, goto, setPower, setTour, enter, clay, step, draw, vr, renderer, camera, parts, scene, resize, setFlash };
+if (Q.has('test')) window.ready = true; else renderer.setAnimationLoop(frame);
