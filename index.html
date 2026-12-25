@@ -3,52 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preload" href="assets/fonts/archivo-narrow-700.woff2" as="font" type="font/woff2" crossorigin>
 <title>Project Smash: The Backrooms</title>
 <meta name="description" content="A walkable backrooms map with baked global illumination, for desktop, phone and VR.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23cdb562'/><rect x='7' y='6' width='18' height='6' fill='%23fff8dc'/></svg>">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <style>
+/* Menus designed in Figma: https://www.figma.com/design/CYWFtnGIsan5dHcAdioifO */
+@font-face{font-family:"Archivo Narrow";font-weight:600;font-display:swap;src:url(assets/fonts/archivo-narrow-600.woff2) format("woff2")}
+@font-face{font-family:"Archivo Narrow";font-weight:700;font-display:swap;src:url(assets/fonts/archivo-narrow-700.woff2) format("woff2")}
 *{box-sizing:border-box}[hidden]{display:none!important}
-:root{--ink:#17150f;--paper:#f3ecd2;--sun:#e2c65f;--rust:#d3482c;color-scheme:dark}
-html,body{margin:0;height:100%;background:#0d0c08;color:var(--paper);font:16px/1.45 "Helvetica Neue",Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+:root{--felt:#1d1a14;--groove:#0d0b08;--letter:#f4eed8;--dim:#b9b092;--alu:#a9a698;--lit:#fff3b8;--lit-ink:#2a2410;--ivory:#e6dcb8;--ivory-shade:#c3b688;--tape:#14120f;--exit:#b3271a;--paper:#eee5c4;--paper-ink:#2f2a1c;color-scheme:dark}
+html,body{margin:0;height:100%;background:#0d0c08;color:var(--letter);font:600 17px/1.4 "Archivo Narrow","Arial Narrow",Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px}
-button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,72px);padding-bottom:max(clamp(20px,5vw,64px),env(safe-area-inset-bottom));background:linear-gradient(#0d0c0800 25%,#0d0c08e6)}
-h1{margin:0;font-weight:800;font-size:clamp(46px,11.5vw,168px);line-height:.86;letter-spacing:-.045em;text-wrap:balance}
-#title p{max-width:44ch;margin:18px 0 26px;font-size:clamp(16px,1.5vw,20px)}
-#menu{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.big{background:var(--sun);color:var(--ink);font-weight:700;padding:13px 26px;border-radius:3px}.big.alt{background:#2b271be6;color:var(--paper)}.big:hover{filter:brightness(1.1)}
-#vrNote{font-size:14px;max-width:34ch;opacity:.85;margin-left:6px}
-#load{width:min(420px,100%)}#track{height:4px;background:#ffffff2e;overflow:hidden}#bar{height:100%;background:var(--sun);transform:scaleX(0);transform-origin:left;transition:transform .3s}#status{margin:10px 0 0;font-size:15px}
-#caption{position:fixed;left:clamp(20px,4vw,56px);bottom:clamp(92px,15vh,150px);background:var(--paper);color:var(--ink);padding:14px 20px 13px;min-width:210px;border-radius:2px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;pointer-events:none;box-shadow:0 6px 24px #0006}
-#caption.on{opacity:1;transform:none}#capName{font-weight:800;font-size:24px;letter-spacing:-.02em;line-height:1.1}#capSub{font-size:15px}
-#tools{position:fixed;left:0;right:0;bottom:0;padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;gap:4px;justify-content:center;flex-wrap:wrap;opacity:.9;transition:opacity .4s}
-#tools button{background:#17150fcc;padding:6px 13px;border-radius:3px;font-size:14px}#tools button:hover{background:#39331f}#tools button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
-kbd{font:700 12px/1 ui-monospace,Menlo,monospace;opacity:.72;margin-right:7px}
-#map{position:fixed;inset:0;background:#0d0c08e8;display:grid;grid-template-columns:auto 230px;gap:28px;place-content:center;padding:20px}
-#mapc{width:min(78vh,60vw);height:auto;aspect-ratio:1;cursor:crosshair;image-rendering:pixelated}
-#side h2{margin:0 0 4px;font-size:26px;letter-spacing:-.02em}#side p{margin:0 0 12px;font-size:15px}#places{display:flex;flex-direction:column;gap:3px}#places button,#mapx{text-align:left;background:#2b271b;border-radius:3px;padding:6px 12px;min-height:40px;font-size:15px}#places button:hover,#mapx:hover{background:var(--sun);color:var(--ink)}#places b{display:inline-block;width:1.6em;opacity:.65}#mapx{margin-top:12px;width:100%;text-align:center}
+button:focus-visible{outline:3px solid var(--lit);outline-offset:2px}
+/* felt letterboard */
+#title{position:fixed;inset:0;display:flex;align-items:center;padding:max(16px,env(safe-area-inset-top)) clamp(14px,5.5vw,80px) max(16px,env(safe-area-inset-bottom));overflow:auto}
+.board{width:min(620px,100%);margin:auto 0;padding:clamp(20px,3.6vw,34px) clamp(14px,2.4vw,26px) clamp(16px,2vw,22px);border:14px solid var(--alu);border-image:linear-gradient(160deg,#c9c6b8,#8f8c7e 45%,#b5b2a4 70%,#77746a) 14;background:linear-gradient(#0009,#0000 34px),repeating-linear-gradient(var(--felt) 0 18px,var(--groove) 18px 20px);box-shadow:6px 14px 34px #000a}
+h1{margin:0 0 24px;padding:0 16px;font-weight:700;font-size:clamp(46px,min(12.4vw,13vh),84px);line-height:.98;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;text-shadow:0 3px 2px #000b}
+h1 span{display:block}h1 i{display:inline-block;font-style:normal}
+.row{display:flex;align-items:baseline;gap:16px;width:100%;padding:9px 16px;text-align:left;text-transform:uppercase;border-radius:2px;text-shadow:0 2px 1px #000a}
+.row i{font-style:normal;color:var(--dim);font-weight:700;font-size:clamp(24px,3vw,32px);line-height:1.15}.row b{flex:1;font-weight:700;font-size:clamp(24px,3vw,32px);line-height:1.15;letter-spacing:.03em}.row small{color:var(--dim);font-size:clamp(15px,1.8vw,20px);letter-spacing:.05em}
+#menu:not(:has(.row:hover,.row:focus-visible)) #go,.row:hover,.row:focus-visible{background:var(--lit);color:var(--lit-ink);text-shadow:none;box-shadow:0 0 20px #fff3b88c}
+#menu:not(:has(.row:hover,.row:focus-visible)) #go *,.row:hover *,.row:focus-visible *{color:inherit}
+#go{animation:tube .9s steps(1) 1}@keyframes tube{0%,22%,40%{opacity:.25}10%,30%,55%,100%{opacity:1}}
+#foot{margin:18px 16px 0;color:var(--dim);font-size:18px;letter-spacing:.06em;text-transform:uppercase;line-height:1.35}
+#load{padding:0 16px}#track{height:12px;background:#0a0906;border:1px solid #3c382c;border-radius:6px;overflow:hidden}#bar{height:100%;background:var(--lit);box-shadow:0 0 14px var(--lit);border-radius:6px;transform:scaleX(0);transform-origin:left;transition:transform .3s}#status{margin:12px 0 0;font-size:20px;letter-spacing:.05em;text-transform:uppercase}
+/* engraved door plaque */
+#caption{position:fixed;left:clamp(16px,4.4vw,64px);bottom:clamp(96px,16vh,150px);padding:13px 30px 14px;border:2px solid var(--ivory-shade);border-radius:4px;background:repeating-linear-gradient(88deg,#43301c 0 5px,#4a3520 5px 7px,#3d2b19 7px 12px);box-shadow:0 5px 14px #0009,inset 0 0 0 3px #2c1f11;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s;pointer-events:none}
+#caption.on{opacity:1;transform:none}#capName{font-weight:700;font-size:34px;line-height:1.1;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 -1px 0 #0009}#capSub{font-size:19px;color:var(--ivory)}
+/* embossed label tape */
+#tools{position:fixed;left:0;right:0;bottom:0;padding:10px max(12px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;gap:8px 10px;justify-content:center;flex-wrap:wrap;transition:opacity .4s}
+#tools button{background:linear-gradient(#ffffff30 0 1px,#0000 1px 12px),var(--tape);padding:6px 14px;border-radius:2px;font-weight:700;font-size:17px;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 1px 0 #000,0 -1px 0 #ffffff40;box-shadow:0 2px 5px #0009}
+#tools button:nth-child(3n+1){rotate:-.5deg}#tools button:nth-child(3n+2){rotate:.4deg}
+#tools button:hover{background-color:#38322a}#tools button[aria-pressed=true]{background-color:var(--exit)}
+kbd{font:700 15px/1 "Archivo Narrow","Arial Narrow",Arial,sans-serif;color:var(--dim);margin-right:9px;letter-spacing:0}#tools button[aria-pressed=true] kbd{color:#f4cdbf}
+/* evacuation plan */
+#map{position:fixed;inset:0;background:#0d0c08c9;display:grid;place-items:center;padding:14px;overflow:auto}
+#plan{background:radial-gradient(circle at 86% 92%,#c9ab6666,#0000 28%),radial-gradient(circle at 8% 60%,#d8c48a55,#0000 30%),var(--paper);color:var(--paper-ink);border:3px solid var(--paper-ink);border-radius:3px;padding:clamp(12px,2.6vh,30px);box-shadow:0 14px 44px #000b}
+#plan header{display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--exit);color:var(--paper);padding:8px 16px;margin-bottom:clamp(10px,2vh,20px);text-transform:uppercase}
+#plan h2{margin:0;font-size:clamp(26px,4.6vh,42px);line-height:1.05;letter-spacing:.03em}#plan p{margin:0;font-size:18px;letter-spacing:.03em}
+#body{display:grid;grid-template-columns:auto 290px;gap:28px}#mapc{width:min(66vh,54vw);aspect-ratio:1;height:auto;cursor:crosshair;border:2px solid var(--paper-ink)}
+#places{display:flex;flex-direction:column}#places button,#mapx{text-align:left;font-weight:700;font-size:clamp(18px,3vh,25px);line-height:1;letter-spacing:.03em;text-transform:uppercase;padding:0 12px;min-height:clamp(36px,5.6vh,50px);border-bottom:1px solid #2f2a1c59}
+#places button:hover,#mapx:hover{background:var(--paper-ink);color:var(--paper)}#places b{display:inline-block;width:1.5em}#mapx{margin-top:10px;width:100%;text-align:center;border:2px solid var(--paper-ink)}#plan button:focus-visible{outline-color:var(--exit)}
 .bare #tools,.bare #caption{opacity:0!important;pointer-events:none}
-@media(max-width:760px){kbd{display:none}#tools button{padding:6px 11px}#map{grid-template-columns:1fr;gap:12px;align-content:start;overflow:auto}#mapc{width:min(92vw,46vh);margin:auto}#places{display:grid;grid-template-columns:1fr 1fr}#caption{bottom:auto;top:max(20px,env(safe-area-inset-top))}}
-@media(prefers-reduced-motion:reduce){#caption,#bar,#tools{transition:none}}
+@media(max-width:760px){#title{align-items:flex-end}.board{margin:0;border-width:10px}.row,h1,#foot,#load{padding-left:8px;padding-right:8px}#foot{margin-inline:0}kbd{display:none}#tools{gap:7px}#tools button{padding:6px 11px;font-size:16px}#body{grid-template-columns:1fr;gap:12px}#mapc{width:min(80vw,42vh);margin:auto}#plan header{flex-wrap:wrap;gap:2px 12px}#places{display:grid;grid-template-columns:1fr 1fr}#places button{min-height:44px;font-size:17px;letter-spacing:0;padding:0 4px;white-space:nowrap}#places b{width:1.2em}#caption{bottom:auto;top:max(20px,env(safe-area-inset-top))}}
+@media(prefers-reduced-motion:reduce){#caption,#bar,#tools{transition:none}#go{animation:none}}
+#vrNote:not([hidden])+#footer{display:none}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="3D view of the map"></canvas>
-<main id="title">
-  <h1>The Backrooms</h1>
-  <p>A 120 by 120 metre maze where every lamp, bounce and shadow was traced ahead of time. Walk it, tour it, or put on a headset.</p>
-  <div id="load"><div id="track"><div id="bar"></div></div><p id="status" role="status">Loading the level</p></div>
-  <div id="menu" hidden><button class="big" id="go">Walk in</button><button class="big alt" id="watch">Watch the tour</button><button class="big alt" id="vr" hidden>Enter VR</button><span id="vrNote" hidden>For VR, open this page in your headset's browser.</span></div>
-</main>
+<main id="title"><div class="board">
+  <h1 aria-label="The Backrooms"><span aria-hidden="true">T<i style="rotate:-1.5deg">h</i>e</span><span aria-hidden="true">B<i style="rotate:1.2deg">a</i>c<i style="rotate:-1deg">k</i>ro<i style="rotate:2.4deg">o</i>m<i style="rotate:-7deg">s</i></span></h1>
+  <div id="load"><div id="track"><div id="bar"></div></div><p id="status" role="status">Turning the lights on</p></div>
+  <div id="menu" hidden>
+    <button class="row" id="go"><i aria-hidden="true">1</i><b>Walk in</b><small>Now open</small></button>
+    <button class="row" id="watch"><i aria-hidden="true">2</i><b>Watch the tour</b><small>6 min</small></button>
+    <button class="row" id="vr" hidden><i aria-hidden="true">3</i><b>Enter VR</b><small>Headset</small></button>
+    <p id="foot"><span id="vrNote" hidden>For VR, open this page in your headset's browser</span><span id="footer">No exit on this floor</span></p>
+  </div>
+</div></main>
 <div id="hud" hidden>
   <div id="caption" role="status"><div id="capName"></div><div id="capSub"></div></div>
   <nav id="tools" aria-label="Showcase controls">
     <button id="bMap"><kbd>M</kbd>Map</button><button id="bTour"><kbd>T</kbd>Tour</button><button id="bFlash"><kbd>F</kbd>Torch</button><button id="bPower"><kbd>L</kbd>Power</button><button id="bLight"><kbd>G</kbd>Lighting only</button><button id="bFree"><kbd>V</kbd>Free cam</button><button id="bMute"><kbd>N</kbd>Sound</button>
   </nav>
 </div>
-<section id="map" hidden aria-label="Map"><canvas id="mapc" width="720" height="720"></canvas><div id="side"><h2>Map</h2><p>Click anywhere on the floor to go there.</p><div id="places"></div><button id="mapx">Close</button></div></section>
+<section id="map" hidden aria-label="Map"><div id="plan"><header><h2>Evacuation plan</h2><p>Click the floor to go there</p></header><div id="body"><canvas id="mapc" width="960" height="960"></canvas><div><div id="places"></div><button id="mapx">Close</button></div></div></div></section>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

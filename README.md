@@ -55,4 +55,6 @@ Add `?q=lite` or `?q=high` to force a quality level.
 
 `tools/build.sh` regenerates everything. The layout is in `tools/gen_map.mjs` and the surfaces are in `tools/make_textures.py`.
 
+The menus were designed in [Figma](https://www.figma.com/design/CYWFtnGIsan5dHcAdioifO): a letterboard directory, light-switch plates, label tape and an evacuation plan. The lettering is Archivo Narrow, bundled in `assets/fonts/` under the Open Font License.
+
 three.js is bundled in `vendor/` under the MIT licence.
