@@ -50,6 +50,7 @@ for(let j=1;j<NZ;j++)for(let i=1;i<NX;i++){ if(i>7&&i<12&&j>7&&j<12)continue; if
 rect(45,45,73,73,{c:11}); 
 for(let s=0;s<22;s++)rect(48+s,46,48+s,50,{f:.25*(s+1)}); rect(70,46,73,50,{f:5.5}); rect(70,45,73,45,{f:5.5}); rect(48,45,69,45,{wall:1});
 for(let a=0;a<3;a++)for(let b=0;b<3;b++)lampRect(48+a*9,55+b*6,51+a*9,57+b*6,[17,15.6,12]);
+rect(15,128,19,128,{open:1,c:2.5}); // clear run up to the way out
 // exit room
 rect(3,123,13,133,{mf:M.plain,mw:M.plaster,mc:M.plaster,z:Z.exit,c:3}); rect(14,127,14,129,{open:1,c:2.2,mf:M.plain,mw:M.plaster,mc:M.plaster,z:Z.exit});
 for(const x of[5,10])for(const z of[125,130])lampRect(x,z,x+1,z+1,[34,35,37]);
@@ -115,12 +116,13 @@ const face=(x,z,dx,dz)=>[(x+.5+dx*.5)*S,(z+.5+dz*.5)*S];
 // outlets + vents in the lobby
 for(const[x,z,dx,dz]of wallsOf([Z.lobby,Z.blackout]))if(R()<.028&&flatWall(x,z,dx,dz,1)){const[a,b]=face(x,z,dx,dz);box(a-dx*.006,.32,b-dz*.006,dx?.006:.037,.06,dx?.037:.006,M.plain,[.9,.86,.74]);for(const s of[-.022,.022])box(a-dx*.014,.32+s,b-dz*.014,dx?.003:.012,.011,dx?.012:.003,M.plain,[.25,.22,.18])}
 for(let k=0;k<60;k++){const x=4+R()*110|0,z=4+R()*126|0;if(op(x,z)&&!lampCell[I(x,z)]&&zone[I(x,z)]<2&&ce[I(x,z)]<3){const y=ce[I(x,z)],X=(x+.5)*S,Zz=(z+.5)*S;box(X,y-.012,Zz,.24,.012,.24,M.plain,[.72,.7,.62]);for(let s=-3;s<=3;s++)box(X,y-.028,Zz+s*.06,.2,.006,.012,M.plain,[.42,.4,.34])}}
-const chair=(x,z,yaw,t,m=M.plain,y=0)=>{const c=Math.cos(yaw),s=Math.sin(yaw),p=(a,h,b,hx,hy,hz,mm=m,tt=t)=>box(x+a*c+b*s,y+h,z-a*s+b*c,hx,hy,hz,mm,tt,yaw);p(0,.45,0,.21,.025,.21);p(0,.82,-.2,.2,.13,.018);for(const a of[-.18,.18]){for(const b of[-.18,.18])p(a,.215,b,.014,.215,.014,M.metal,[1,1,1]);p(a,.65,-.2,.014,.2,.012,M.metal,[1,1,1])}};
+const local=(x,z,yaw)=>{const c=Math.cos(yaw),s=Math.sin(yaw);return{b:(a,h,b,hx,hy,hz,m,t=[1,1,1])=>box(x+a*c+b*s,h,z-a*s+b*c,hx,hy,hz,m,t,yaw),c:(a,h,b,r,L,m,t=[1,1,1])=>cyl(0,x+a*c+b*s,h,z-a*s+b*c,r,L,m,t)}};
+const chair=(x,z,yaw,t,m=M.plain,y=0)=>{const o=local(x,z,yaw);o.b(0,y+.45,.005,.215,.016,.205,m,t);o.b(0,y+.432,.0,.19,.012,.18,m,t.map(v=>v*.7));for(const[h,d,w]of[[.62,-.2,.17],[.72,-.207,.195],[.82,-.214,.2],[.91,-.221,.185]])o.b(0,y+h,d,w,.056,.011,m,t);for(const a of[-.185,.185]){for(const b of[-.17,.17]){o.c(a,y+.218,b,.0115,.214,M.metal);o.c(a,y+.012,b,.017,.012,M.plain,[.08,.08,.08])}o.c(a,y+.68,-.205,.0115,.25,M.metal);o.b(a,y+.40,0,.009,.009,.17,M.metal);o.b(a,y+.16,0,.007,.007,.17,M.metal)}for(const b of[-.17,.17])o.b(0,y+.40,b,.185,.009,.009,M.metal)};
 chair(29.8,31.6,2.6,[.62,.3,.16]);chair(12.4,20.6,.7,[.3,.38,.34]);chair(40.5,8.7,4,[.62,.3,.16]);chair(9.5,56.6,1.3,[.5,.5,.46]);chair(47.6,55.3,5.2,[.3,.38,.34]);
 box(3.6,1.05,66.86,.48,1.05,.03,M.plain,[.55,.12,.1]);box(3.6,1.09,66.89,.55,1.12,.02,M.plain,[.9,.9,.9]);ball(3.98,1.02,66.8,.03,.03,M.metal,[1.4,1.2,.7]);
 // pools: ladders, balls
 for(const[x,z,s]of[[94.08,15,-1],[94.08,21,-1]]){for(const d of[-.24,.24]){cyl(0,x-.12,.02,z+d,.02,.85,M.plain,[.85,.9,.92]);cyl(1,x+.12,.87,z+d,.02,.24,M.plain,[.85,.9,.92]);cyl(0,x+.36,.43,z+d,.02,.44,M.plain,[.85,.9,.92])}for(let k=0;k<3;k++)cyl(2,x-.12,-.2-k*.28,z,.017,.24,M.plain,[.85,.9,.92])}
-ball(74.2,.02,20.6,.2,.2,M.plain,[.95,.55,.1]);ball(108.6,.2,20.2,.2,.2,M.plain,[.85,.16,.2]);ball(90.2,-.02,38.6,.16,.16,M.plain,[.15,.5,.85]);
+
 // crates, barrels, ducts in the garage
 const crate=(x,z,s,y,yaw,m=M.crate,t=[1,1,1])=>{box(x,y+s,z,s,s,s,m,t,yaw);if(m==M.crate){const c=Math.cos(yaw),q=Math.sin(yaw);for(const h of[.05,2*s-.05])box(x,y+h,z,s+.015,.05,s+.015,m,[.8,.8,.8],yaw)}};
 for(const[x,z]of[[65,57],[89,71.5],[108,62],[75,92],[66.5,94],[100,93],[112,86],[92,56.5]]){const f=fl[I(x/S|0,z/S|0)],a=R()*.5;crate(x,z,.55,f,a);crate(x+1.35,z+.2,.5,f,-a);if(R()<.7)crate(x+.5,z+.1,.42,f+1.1,a+.5);if(R()<.6)crate(x+.3,z+1.2,.38,f,a*2)}
@@ -150,6 +152,23 @@ for(let k=0;k<74;k++){const x=36+R()*20,z=76+R()*20;if(!op(x/S|0,z/S|0))continue
 for(let k=0;k<16;k++){const s=.12+R()*.17,x=53.2+R()*2.4,z=75.8+R()*3,t=pc[k%6];box(x,s,z,s,s,s,M.plain,t,R());}
 for(let l=0;l<4;l++)for(let k=0;k<20;k++){const x=36+k*1.03,z=78+l*5,y=3.12-.36*Math.abs(Math.sin(k*Math.PI/4.0));const c=[[70,12,9],[70,46,9],[10,60,22],[12,26,85],[62,14,60]][(k+l)%5];bulb(x,y,z,.045,c.map(v=>v*1.7),0);cyl(0,x,y+.07,z,.02,.03,M.plain,[.06,.06,.06])}
 lampRect(91,171,92,172,[11,9.6,7.6]);
+// ───────── furniture: placed against clear stretches of wall, on its own random stream so the maze itself never changes
+let sd2=77;const Q=()=>{sd2=(sd2*16807)%2147483647;return sd2/2147483647};const taken=[],tori=[];const keep=(a,b)=>Math.hypot(a-7.5,b-64.8)<4.2||(a>22&&a<37&&b>26&&b<37)||Math.hypot(a-20.7,b-35.7)<2.5;
+const spots=(zs,n,gap,fn)=>{const W=wallsOf(zs).filter(([x,z,dx,dz])=>{for(let a=-3;a<=3;a++)for(let d=0;d<=5;d++){const X=x+dz*a-dx*d,Y=z+dx*a-dz*d;if(!op(X,Y)||fl[I(X,Y)]!==fl[I(x,z)]||water[I(X,Y)]>-9)return false}return flatWall(x,z,dx,dz,2)});let k=0,guard=0;while(k<n&&guard++<4000&&W.length){const[x,z,dx,dz]=W[Q()*W.length|0],[a,b]=face(x,z,dx,dz);if(keep(a,b)||taken.some(t=>Math.hypot(t[0]-a,t[1]-b)<gap)||prims.some(p=>Math.hypot(p.x-a,p.z-b)<1.3&&p.y<2.2&&Math.max(p.hx,p.hz)>.08))continue;taken.push([a,b]);const yaw=Math.atan2(-dx,-dz);fn(local(a,b,yaw),fl[I(x,z)],yaw,k++,a,b)}};
+const BEIGE=[.70,.64,.50],GREY=[.42,.43,.42],DARK=[.05,.05,.055];
+const crt=(o,a,h,b)=>{o.b(a,h+.012,b,.13,.012,.12,M.plain,BEIGE);o.b(a,h+.04,b,.05,.03,.05,M.plain,BEIGE);o.b(a,h+.24,b+.03,.215,.18,.12,M.plain,BEIGE);o.b(a,h+.235,b-.14,.15,.13,.08,M.plain,BEIGE.map(v=>v*.92));o.b(a,h+.25,b+.148,.172,.137,.006,M.plain,[.03,.045,.04]);o.b(a+.16,h+.085,b+.152,.01,.006,.004,M.plain,[.1,.5,.12])};
+const desk=(o,f,yaw,k,a,b)=>{o.b(0,f+.73,.40,.76,.018,.38,M.wood,[1.7,1.55,1.4]);for(const s of[-.72,.72])o.b(s,f+.355,.40,.018,.355,.35,M.metal);o.b(0,f+.45,.08,.70,.24,.01,M.metal);for(let d=0;d<3;d++){o.b(.50,f+.60-d*.21,.72,.19,.098,.012,M.plain,GREY);o.b(.50,f+.60-d*.21,.74,.05,.008,.009,M.metal,[1.3,1.3,1.3])}o.b(.50,f+.39,.42,.185,.31,.30,M.plain,GREY.map(v=>v*.8));crt(o,-.18,f+.748,.32);o.b(-.18,f+.762,.63,.22,.012,.075,M.plain,BEIGE);for(let r=0;r<4;r++)o.b(-.18,f+.777,.585+r*.03,.20,.005,.0115,M.plain,[.83,.8,.7]);o.c(.42,f+.795,.42,.04,.047,M.plain,[.7,.7,.66]);o.b(.36,f+.752,.62,.105,.004,.148,M.plain,[.93,.91,.84]);o.b(.52,f+.753,.55,.105,.004,.148,M.plain,[.9,.88,.8])};
+const cabinet=(o,f)=>{o.b(0,f+.66,.31,.235,.66,.30,M.plain,GREY);for(let d=0;d<4;d++){o.b(0,f+.18+d*.32,.615,.215,.146,.012,M.plain,[.48,.49,.47]);o.b(0,f+.22+d*.32,.635,.05,.009,.012,M.metal,[1.4,1.4,1.4]);o.b(0,f+.27+d*.32,.630,.04,.016,.004,M.plain,[.85,.82,.7])}};
+const cooler=(o,f)=>{o.b(0,f+.48,.19,.155,.48,.16,M.plain,[.82,.81,.74]);o.c(0,f+1.17,.19,.135,.17,M.plain,[.42,.62,.72]);o.c(0,f+.985,.19,.06,.025,M.plain,[.35,.5,.6]);o.c(0,f+1.35,.19,.12,.012,M.plain,[.45,.64,.74]);o.b(0,f+.62,.352,.10,.012,.03,M.plain,DARK);for(const s of[-.05,.05])o.b(s,f+.80,.362,.016,.03,.014,M.plain,s<0?[.12,.25,.6]:[.6,.12,.1])};
+const vend=(o,f,yaw,k,a,b)=>{const t=[[.45,.05,.045],[.05,.16,.32],[.08,.25,.14]][k%3];o.b(0,f+.93,.40,.46,.93,.38,M.plain,t);o.b(-.10,f+1.08,.79,.31,.66,.008,M.plain,[.03,.035,.04]);o.b(.335,f+1.05,.795,.085,.42,.01,M.plain,[.12,.12,.12]);o.b(-.10,f+.26,.795,.26,.085,.01,M.plain,DARK);o.b(.335,f+1.18,.81,.055,.07,.006,M.plain,[.5,.62,.55]);for(let q=0;q<9;q++)o.b(.315+(q%3-1)*.032+.02,f+1.03-(q/3|0)*.035,.81,.012,.012,.006,M.plain,[.75,.74,.7]);for(let r=0;r<5;r++){o.b(-.10,f+.52+r*.25,.80,.30,.006,.018,M.metal);for(let c=0;c<6;c++)o.c(-.35+c*.10,f+.585+r*.25,.815,.030,.058,M.plain,pc0[(r*3+c+k)%6])}bulb(a+Math.sin(yaw)*1.15,f+1.25,b+Math.cos(yaw)*1.15,.10,[20,23,25],0,0)};
+const pc0=[[.75,.1,.1],[.1,.35,.65],[.85,.6,.08],[.15,.5,.25],[.5,.15,.5],[.85,.85,.8]];
+const rack=(o,f,yaw,k)=>{for(const s of[-1.15,1.15])for(const d of[.08,.62]){o.b(s,f+1.1,d,.022,1.1,.022,M.plain,[.12,.2,.42])}for(let r=0;r<4;r++){const h=f+.12+r*.62;o.b(0,h,.35,1.17,.016,.30,M.metal);o.b(0,h-.03,.06,1.15,.03,.012,M.plain,[.7,.32,.06]);o.b(0,h-.03,.64,1.15,.03,.012,M.plain,[.7,.32,.06]);if(r<3)for(let c=0;c<4;c++)if(Q()<.72){const w=.14+Q()*.10,hh=.10+Q()*.13;o.b(-.84+c*.56,h+.018+hh,.34+Q()*.05,w,hh,.17+Q()*.05,M.crate,[1.15,1.05,.9])}}};
+const trash=(o,f)=>{o.c(0,f+.21,.22,.15,.21,M.metal);o.c(0,f+.425,.22,.158,.012,M.metal,[.7,.7,.7])};
+spots([Z.lobby],11,9,(o,f,y,k,a,b)=>{desk(o,f,y,k,a,b);chair(a+Math.sin(y)*1.25-Math.cos(y)*.18,b+Math.cos(y)*1.25+Math.sin(y)*.18,y+Math.PI+Q()*.9-.45,[.13,.2,.27])});spots([Z.lobby],12,6,cabinet);spots([Z.lobby],6,7,cooler);spots([Z.lobby],8,5,trash);spots([Z.blackout],3,6,desk);spots([Z.blackout],3,4,cabinet);
+spots([Z.lobby],2,20,vend);spots([Z.garage],2,20,vend);spots([Z.party],1,9,vend);spots([Z.garage],9,6,rack);spots([Z.pipes],4,14,rack);
+// poolside: sunbeds and life rings
+for(const[x,z]of[[66.2,9],[68.4,9],[70.6,9],[78,28.6],[80.2,28.6],[97.6,9],[97.6,24]]){const o=local(x,z,0);for(let k=0;k<11;k++)o.b(0,.33+(k>7?(k-7)*.055:0),-.82+k*.16,.31,.011,.066,M.plain,[.88,.92,.92]);for(const s of[-.32,.32]){o.b(s,.30,-.1,.018,.022,.88,M.plain,[.75,.8,.8]);for(const d of[-.78,.45])o.c(s,.14,d,.018,.14,M.plain,[.75,.8,.8])}o.b(0,.425,-.55,.29,.035,.17,M.plain,[.15,.5,.55])}
+spots([Z.pools],5,12,(o,f,yaw,k,a,b)=>{const nx=Math.sin(yaw),nz=Math.cos(yaw);tori.push({x:a+nx*.07,y:f+1.35,z:b+nz*.07,R:.28,r:.062,nx,nz,m:M.plain});o.b(0,f+1.67,.03,.03,.03,.04,M.metal)});
 // signs + emergency light
 const exitSign=(x,z,dx,dz,y)=>{const[a,b]=face(x,z,dx,dz);box(a-dx*.04,y,b-dz*.04,dx?.04:.24,.11,dx?.24:.04,M.plain,[.12,.12,.12]);signs.push({p:[a-dx*.085,y,b-dz*.085],n:[-dx,-dz]});bulb(a-dx*.16,y,b-dz*.16,.09,[42,42,42],3,0)};
 exitSign(15,126,-1,0,1.95);
@@ -202,6 +221,7 @@ for(let i=0;i<wq.length;i++)for(let j=i+1;j<wq.length;j++)if(wq[j][0]===wq[i][0]
 const pv=[],pi=[],pChunk=[];// pos3 nrm3 uv2 mat1 tint3 = 12
 const propsByChunk=chunkQ.map(()=>[]);
 for(const p of prims)propsByChunk[Math.min(11,p.z/10|0)*12+Math.min(11,p.x/10|0)].push(p);
+for(const t of tori)propsByChunk[Math.min(11,t.z/10|0)*12+Math.min(11,t.x/10|0)].push({tor:t});
 for(const a of arches)propsByChunk[Math.min(11,a.z0*S/10|0)*12+Math.min(11,a.x0*S/10|0)].push({arch:a});
 const pushGrid=(nu,nv,f,m,tint)=>{const b=pv.length/12;for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const{p,n,uv}=f(i/nu,j/nv);pv.push(...p,...n,...uv,m,...tint)}
   const g=(i)=>pv.slice((b+i)*12,(b+i)*12+6);const mid=(nv>>1)*(nu+1)+(nu>>1);const a=g(mid),q=g(mid+1),r=g(mid+nu+2);const e1=[0,1,2].map(k=>q[k]-a[k]),e2=[0,1,2].map(k=>r[k]-a[k]);const c=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]],ok=c[0]*a[3]+c[1]*a[4]+c[2]*a[5]>=0;
@@ -211,8 +231,11 @@ for(let ck=0;ck<propsByChunk.length;ck++){const s0=pi.length;for(const p of prop
   if(p.arch){const{x0,z0,x1,z1,ax}=p.arch,W=(ax?x1-x0+1:z1-z0+1)*S,r=W/2,top=3,a0=(ax?x0:z0)*S,b0=(ax?z0:x0)*S,b1=(ax?z1+1:x1+1)*S,sp=top-r;const P3=(u,y,w)=>ax?[u,y,w]:[w,y,u],N3=(a,y,b)=>ax?[a,y,b]:[b,y,a];
     for(const[w,sg]of[[b0+.002,-1],[b1-.002,1]])pushGrid(24,3,(i,j)=>{const t=Math.PI*(1-i),u=a0+r+Math.cos(t)*r,y0=sp+Math.sin(t)*r,y=y0+(top-y0)*j;return{p:P3(u,y,w),n:N3(0,0,sg),uv:[u,y]}},M.pooltile,[1,1,1]);
     pushGrid(24,4,(i,j)=>{const t=Math.PI*(1-i);return{p:P3(a0+r+Math.cos(t)*r,sp+Math.sin(t)*r,b0+(b1-b0)*j),n:N3(-Math.cos(t),-Math.sin(t),0),uv:[b0+(b1-b0)*j,r*t]}},M.pooltile,[1,1,1]);continue}
+  if(p.tor){const t=p.tor;for(let k=0;k<8;k++)pushGrid(5,12,(i,j)=>{const a=(k+i)/8*TAU,b=j*TAU,cx=Math.cos(a),cy=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),u=(t.R+t.r*cb);return{p:[t.x+t.nz*cx*u+t.nx*sb*t.r,t.y+cy*u,t.z-t.nx*cx*u+t.nz*sb*t.r],n:[t.nz*cx*cb+t.nx*sb,cy*cb,-t.nx*cx*cb+t.nz*sb],uv:[a*.3,b*.06]}},t.m,k%2?[.85,.12,.08]:[.95,.94,.9]);continue}
   const{x,y,z,hx,hy,hz,m,tint}=p;
-  if(p.t==0){const c=Math.cos(p.yaw),s=Math.sin(p.yaw),H=[hx,hy,hz];const tall=m==M.wood;for(let a=0;a<3;a++)for(const sg of[-1,1]){const u=a==0?2:0,v=a==1?2:1;const small=Math.max(H[u],H[v])<.08;
+  if(p.t==0&&Math.min(hx,hy,hz)>=.0115&&Math.max(hx,hy,hz)>.045&&m!=M.concwall){const c=Math.cos(p.yaw),s=Math.sin(p.yaw),H=[hx,hy,hz],bv=Math.min(m==M.crate?.016:.011,.42*Math.min(...H));const line=(h)=>{const n=h<.35?1:Math.min(8,Math.ceil(h*2/.4)),o=[-h];for(let k=0;k<=n;k++)o.push(-(h-bv)+2*(h-bv)*k/n);o.push(h);return o};
+    for(let a=0;a<3;a++)for(const sg of[-1,1]){const u=a==0?2:0,v=a==1?2:1,U=line(H[u]),W=line(H[v]);pushGrid(U.length-1,W.length-1,(i,j)=>{const l=[0,0,0];l[a]=sg*H[a];l[u]=U[Math.round(i*(U.length-1))];l[v]=W[Math.round(j*(W.length-1))];const q=l.map((e,k)=>Math.max(-(H[k]-bv),Math.min(H[k]-bv,e)));const n=l.map((e,k)=>e-q[k]),L=Math.hypot(...n),e=n.map((w,k)=>q[k]+w/L*bv),N=n.map(w=>w/L);return{p:[x+e[0]*c+e[2]*s,y+e[1],z-e[0]*s+e[2]*c],n:[N[0]*c+N[2]*s,N[1],-N[0]*s+N[2]*c],uv:[l[u]+(m==M.crate?H[u]:0),l[v]]}},m,tint)}}
+  else if(p.t==0){const c=Math.cos(p.yaw),s=Math.sin(p.yaw),H=[hx,hy,hz];const tall=m==M.wood;for(let a=0;a<3;a++)for(const sg of[-1,1]){const u=a==0?2:0,v=a==1?2:1;const small=Math.max(H[u],H[v])<.08;
       pushGrid(small?1:Math.min(8,Math.ceil(H[u]*2/.28)),small?1:Math.min(10,Math.ceil(H[v]*2/.28)),(i,j)=>{const l=[0,0,0],n=[0,0,0];l[a]=sg*H[a];n[a]=sg;l[u]=(i*2-1)*H[u];l[v]=(j*2-1)*H[v];return{p:[x+l[0]*c+l[2]*s,y+l[1],z-l[0]*s+l[2]*c],n:[n[0]*c+n[2]*s,n[1],-n[0]*s+n[2]*c],uv:[l[u]+(m==M.crate?H[u]:0),l[v]]}},m,tint)}}
   else if(p.t<4){const r=hx,L=hy,ax=p.t-1,sg=r<.03?6:r<.15?12:r<.5?22:36;const O=(a,b,h)=>ax==0?[a,h,b]:ax==1?[h,a,b]:[a,b,h],at=o=>[x+o[0],y+o[1],z+o[2]];
       pushGrid(sg,Math.max(1,Math.min(140,Math.ceil(L*2/(r<.01?1:.4)))),(i,j)=>{const a=i*TAU;return{p:at(O(Math.cos(a)*r,Math.sin(a)*r,(j*2-1)*L)),n:O(Math.cos(a),Math.sin(a),0),uv:[Math.round(i*sg)/sg*Math.max(1,Math.round(TAU*r*5))/5,(j*2-1)*L]}},m,tint);

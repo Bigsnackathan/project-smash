@@ -43,8 +43,8 @@ export function lampGeometry(L) {
 export function waterGeometry(L) { const p = [], ix = []; for (const [x0, x1, z0, z1, y] of L.meta.waterQuads) { const b = p.length / 3; p.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1); ix.push(b, b + 2, b + 1, b, b + 3, b + 2); } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); G.setIndex(ix); return G; }
 
 // circle against the grid; y = feet height
-export function canStand(L, x, z, y, r = .24) {
+export function canStand(L, x, z, y, r = .24, deep = false) {
   for (let k = 0; k < 9; k++) { const a = k * Math.PI / 4, q = k === 8 ? 0 : r, X = x + Math.cos(a) * q, Q = z + Math.sin(a) * q, i = cell(L, X, Q);
-    if (i < 0 || L.solid[i]) return false; const f = L.floor[i]; if (f - y > .42 || f < -1.5 || L.ceil[i] - Math.max(f, y) < 1.85) return false;
+    if (i < 0 || L.solid[i]) return false; const f = L.floor[i]; if (f - y > .42 || (f < -1.5 && !(deep && L.water[i] > -9)) || L.ceil[i] - Math.max(f, y) < 1.85) return false;
     if (L.block[Math.floor(Q * 4) * 480 + Math.floor(X * 4)] && y < f + 1.5) return false; } return true; }
 export const floorAt = (L, x, z) => { const i = cell(L, x, z); return i < 0 || L.solid[i] ? 0 : L.floor[i]; };

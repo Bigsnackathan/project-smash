@@ -3,18 +3,20 @@ import { Vector3 } from 'three';
 export const TUNE = {
   launch: 1.3,        // speed kept (and boosted) when you push off
   maxSpeed: 8.5,      // m/s
+  swimPull: 2.6, swimMax: 15, swimDrag: 1.15, floatUp: 1.15, // hand strokes, water drag, buoyancy
   minLaunch: .35,     // slower pushes just hold you still
-  bounceFloor: .55, bounceWall: .65, bounceSoft: .92, // share of impact speed returned; soft = water, balls, balloons
+  bounceFloor: .55, bounceWall: .65, bounceSoft: .92, // share of impact speed returned; soft = balloons
   minBounce: 1.1,     // softer landings settle instead of bouncing
   gravity: 9.8, reach: 1.05, handR: .065, headR: .17, bodyR: .2, bodyDrop: .42, grab: .09 };
 export const SIT = TUNE.bodyDrop + TUNE.bodyR; // eye height at rest
-const T = TUNE, N = 240;
+const T = TUNE, N = 240, NONE = [null, null];
 
 export class Collider {
   constructor(L) { this.L = L; this.c = { n: new Vector3(), d: 0, soft: false, cell: 0 }; this.map = new Map();
     for (const s of L.shapes) { let x, z, hx, hz; if (s[0] === 9) { const [, ax, u, w0, w1, r] = s; [x, hx, z, hz] = ax ? [u + r, r, (w0 + w1) / 2, (w1 - w0) / 2] : [(w0 + w1) / 2, (w1 - w0) / 2, u + r, r]; } else { x = s[1]; z = s[3]; hx = s[4]; hz = s[6]; if (s[0] === 2) { hx = s[5]; hz = s[4]; } if (s[0] === 3) hz = s[5]; if (s[7]) { const c = Math.abs(Math.cos(s[7])), q = Math.abs(Math.sin(s[7])); [hx, hz] = [hx * c + hz * q, hx * q + hz * c]; } s[8] = Math.cos(s[7]); s[9] = Math.sin(s[7]); }
       for (let j = Math.floor(z - hz - .25); j <= Math.floor(z + hz + .25); j++) for (let i = Math.floor(x - hx - .25); i <= Math.floor(x + hx + .25); i++) { const k = j * 1000 + i; this.map.has(k) ? this.map.get(k).push(s) : this.map.set(k, [s]); } } }
-  ground(x, z) { const i = Math.floor(z * 2) * N + Math.floor(x * 2), L = this.L; return L.solid[i] === 0 ? Math.max(L.floor[i], L.water[i]) : 0; }
+  ground(x, z) { const i = Math.floor(z * 2) * N + Math.floor(x * 2), L = this.L; return L.solid[i] === 0 ? (L.water[i] - L.floor[i] > 1.3 ? L.water[i] - .9 : L.floor[i]) : 0; }
+  water(x, z) { const i = Math.floor(z * 2) * N + Math.floor(x * 2), L = this.L; return L.solid[i] === 0 && L.water[i] > -9 ? L.water[i] : -99; }
   // deepest overlap of a sphere with the world, written to this.c; false when clear
   test(p, r) {
     const L = this.L, c = this.c; let best = 1e-5; const hit = (d, x, y, z, soft, cell) => { if (d > best) { best = d; c.d = d; c.n.set(x, y, z); c.soft = soft; c.cell = cell; } };
@@ -22,8 +24,8 @@ export class Collider {
     for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
       const out = i < 0 || j < 0 || i >= N || j >= N, k = j * N + i, qx = Math.max(i * .5, Math.min(i * .5 + .5, p.x)), qz = Math.max(j * .5, Math.min(j * .5 + .5, p.z)), dx = p.x - qx, dz = p.z - qz, h2 = dx * dx + dz * dz; if (h2 >= r * r) continue; const mine = i === cx && j === cz;
       if (out || L.solid[k]) { if (mine) continue; const h = Math.sqrt(h2); if (h > 1e-6) hit(r - h, dx / h, 0, dz / h, false, here); continue; }
-      const wet = L.water[k] > -9, f = wet ? Math.max(L.floor[k], L.water[k]) : L.floor[k], t = L.ceil[k];
-      if (mine) { if (p.y - f < r) hit(r - p.y + f, 0, 1, 0, wet && L.water[k] >= f - 1e-6, k); if (t - p.y < r) hit(r - t + p.y, 0, -1, 0, false, k); continue; }
+      const wet = false, f = L.floor[k], t = L.ceil[k];
+      if (mine) { if (p.y - f < r) hit(r - p.y + f, 0, 1, 0, false, k); if (t - p.y < r) hit(r - t + p.y, 0, -1, 0, false, k); continue; }
       for (const [y, s] of [[f, 1], [t, -1]]) { const dy = (p.y - y) * s; if (dy >= r) continue; if (dy <= 0) { const h = Math.sqrt(h2); if (h > 1e-6) hit(r - h, dx / h, 0, dz / h, false, here); } else { const d = Math.sqrt(h2 + dy * dy); if (d < r && d > 1e-6) hit(r - d, dx / d, dy * s / d, dz / d, s > 0 && wet, k); } } }
     for (const s of this.map.get(Math.floor(p.z) * 1000 + Math.floor(p.x)) || []) this.shape(s, p, r, hit, here);
     return best > 1e-5; }
@@ -46,14 +48,21 @@ export class Gorilla {
   constructor(col) { this.col = col; this.vel = new Vector3(); this.move = new Vector3(); this.speed = 0; this.hist = []; this.head = new Vector3(); this.hand = [0, 1].map(() => ({ p: new Vector3(), on: false, live: false, last: new Vector3() })); this.a = new Vector3(); this.b = new Vector3(); this.t = new Vector3(); }
   reset(head, hands) { this.vel.set(0, 0, 0); this.hist.length = 0; this.head.copy(head); this.rehand(head, hands); }
   rehand(head, hands) { this.hand.forEach((h, i) => { h.on = false; h.live = !!hands[i]; if (h.live) this.regrip(h, head, hands[i]); }); }
-  regrip(h, head, at) { h.p.copy(head); this.col.cast(h.p, this.target(head, at, this.t), T.handR); h.last.copy(at); h.on = false; }
+  regrip(h, head, at) { h.pw = null; h.p.copy(head); this.col.cast(h.p, this.target(head, at, this.t), T.handR); h.last.copy(at); h.on = false; }
   target(head, at, o) { o.copy(at).sub(head); const l = o.length(); if (l > T.reach) o.multiplyScalar(T.reach / l); return o.add(head); }
   body(from, to) { // sweep head + torso together, collecting the hardest contact
     const { a, b } = this, p = this.bp ??= new Vector3(), cn = this.cn ??= []; cn.length = 0; p.copy(from); a.copy(to).sub(from); const n = Math.min(80, Math.max(1, Math.ceil(a.length() / .07))); a.divideScalar(n);
     for (let i = 0; i < n; i++) { p.add(a); for (let k = 0; k < 7; k++) { let any = false; for (const [dy, r] of [[0, T.headR], [-T.bodyDrop, T.bodyR]]) { b.copy(p); b.y += dy; if (this.col.test(b, r)) { any = true; const c = this.col.c; p.addScaledVector(c.n, c.d + 1e-4); if (cn.length < 24 && !cn.some(q => q.n.dot(c.n) > .97)) cn.push({ n: c.n.clone(), soft: c.soft, cell: c.cell }); const into = a.dot(c.n); if (into < 0) a.addScaledVector(c.n, -into); } } if (!any) break; } }
     return p; }
-  step(dt, head, hands) {
-    const { vel, move, t } = this; move.set(0, 0, 0); let touching = 0; const sag = 2 * T.gravity * dt * dt;
+  // hands dragged through water shove the body the other way; lungs keep it afloat
+  swim(dt, head, hands, push) {
+    const { vel } = this, w = this.col.water(head.x, head.z), s = this.sub = Math.max(0, Math.min(1, (w - (head.y - T.bodyDrop - T.bodyR)) / .79)); const pm = this.pm ??= new Vector3();
+    this.hand.forEach((h, i) => { const at = hands[i]; if (!at) { h.pw = null; return; } if (h.pw) { const vx = (at.x - h.pw.x - pm.x) / dt, vy = (at.y - h.pw.y - pm.y) / dt, vz = (at.z - h.pw.z - pm.z) / dt, sp = Math.hypot(vx, vy, vz), under = at.y < this.col.water(at.x, at.z) + .02; if (under !== h.wet) { if (h.wet !== undefined && sp > .7) this.onWater?.(i, at, sp); h.wet = under; }
+        if (under && s > .02 && sp < 12) { const lk = this.look, fw = lk ? (vx * lk.x + vy * lk.y + vz * lk.z) / Math.max(sp, 1e-3) : -1, slice = fw > 0 ? 1 - .82 * fw : 1; const k = Math.min(T.swimMax, sp * sp * T.swimPull) * slice / Math.max(sp, 1e-3) * dt; /* a hand reaching forward slices through */ vel.x -= vx * k; vel.y -= vy * k * .85; vel.z -= vz * k; if (sp > 1.4) this.onStroke?.(i, at, sp); } h.pw.copy(at); } else h.pw = at.clone(); });
+    if (s > 0) { const d = Math.exp(-dt * s * (T.swimDrag + .5 * vel.length())); vel.multiplyScalar(d); vel.y += T.gravity * Math.min(T.floatUp, s * 1.5) * dt; if (s < .98) vel.y *= Math.exp(-dt * 2.4); if (push) vel.addScaledVector(push, dt * s); } return s; }
+  step(dt, head, hands, push) {
+    const wet = this.swim(dt, head, hands, push); if (this.free > 0) { this.free -= dt; hands = NONE; } // mid-kick, hands do not catch on the wall
+    const { vel, move, t } = this; move.set(0, 0, 0); let touching = 0; const sag = 2 * T.gravity * dt * dt * (wet > .3 ? 0 : 1);
     this.hand.forEach((h, i) => { const at = hands[i]; if (!at) { h.live = h.on = false; return; } if (!h.live) { h.live = true; this.regrip(h, head, at); }
       this.target(head, at, t); const px = t.x, py = t.y, pz = t.z; const q = h.q ??= new Vector3(), was = h.on; q.copy(h.p); t.y -= sag; const hit = this.col.cast(q, t, T.handR);
       if (hit) { if (!was) { h.p.copy(q); const sp = Math.min(9, Math.hypot(px - h.p.x + vel.x * dt, py - h.p.y + vel.y * dt, pz - h.p.z + vel.z * dt) / dt); if (sp > .5) this.onSlap?.(i, sp, this.col.c.d ? this.col.c : this.col.c); } h.on = true; touching++; move.x += h.p.x - px; move.y += h.p.y - py; move.z += h.p.z - pz; } else h.on = false; });
@@ -63,5 +72,6 @@ export class Gorilla {
     // hands follow the body's new place, but stay on the outside of walls
     this.hand.forEach((h, i) => { if (!h.live) return; this.target(this.head, t.copy(hands[i]).add(move), t); if (h.on) { if (h.p.distanceTo(t) > .75) { this.regrip(h, this.head, (this.r ??= new Vector3()).copy(t)); } } else if (this.col.cast(h.p, t, T.handR)) { if (h.p.distanceTo(t) > .75) this.regrip(h, this.head, (this.r ??= new Vector3()).copy(t)); } });
     if (touching) { this.hist.push([dt, raw.x, raw.y, raw.z]); let s = 0; for (const q of this.hist) s += q[0]; while (this.hist.length > 1 && s - this.hist[0][0] > .085) s -= this.hist.shift()[0]; vel.set(0, 0, 0); for (const q of this.hist) { vel.x += q[1] * q[0] / s; vel.y += q[2] * q[0] / s; vel.z += q[3] * q[0] / s; } const l = vel.length(); if (l < T.minLaunch) vel.set(0, 0, 0); else vel.multiplyScalar(Math.min(l * T.launch, T.maxSpeed) / l); this.speed = l; }
-    else { this.hist.length = 0; const l = vel.length(); if (l > 14) vel.multiplyScalar(14 / l); this.speed = l; } }
+    else { this.hist.length = 0; const l = vel.length(); if (l > 14) vel.multiplyScalar(14 / l); this.speed = l; }
+    this.pm.copy(move); }
 }
