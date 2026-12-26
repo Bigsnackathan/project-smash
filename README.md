@@ -24,6 +24,12 @@ A walkable 120 × 120 m backrooms map for the browser. It runs on desktop, phone
 
 Pick **Escape** on the title board, or press `E`. Find five fuses, plug them into the box beside the shutter in the Blackout, then get out. One fuse is at the bottom of the canal, so you have to dive for it. Your best time is saved in the browser. The map and number keys don't teleport you while you are escaping.
 
+## The Ballast
+
+It grew out of the wallpaper and it hums like the lights. It shows up about half a minute into an escape, or as soon as you hold two fuses. It wanders until it sees or hears you, then runs you down on all fours. Break its line of sight, or get into deep water where it can't follow. If it catches you, you wake up somewhere else and keep your fuses. Its footsteps come from where it really is, so listen.
+
+**Meet the monster** on the title board lets you look at it safely. The model is sculpted, painted and rigged by the scripts in `tools/monster/`, and the animation is in `src/monster.js`.
+
 ## Water
 
 Deep water is swimmable. The surface ripples around you, things splash, beach balls float and can be pushed, and you have about 24 seconds of air.
