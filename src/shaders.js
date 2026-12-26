@@ -22,7 +22,9 @@ vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.00313
 vec4 finish(vec3 c,float a){ if(uDirect<.5) return vec4(min(c,vec3(60.)),a); return vec4(srgb(aces(c*uExposure*1.5))+(ign(gl_FragCoord.xy)-.5)/255.,a); }
 vec3 flashAt(vec3 p,out vec3 l){ vec3 d=p-uFlashPos; float r2=dot(d,d); l=d/sqrt(r2+1e-5); float c=dot(l,uFlashDir);
   float an=acos(clamp(c,-1.,1.)); float s=exp(-an*an*38.)*.75+exp(-an*an*9.)*.2*smoothstep(1.,.45,an); s*=.97+.03*cos(an*70.); l=-l; return vec3(1.,.95,.84)*(uFlashOn*s*17./(r2+2.2)); }
-vec3 bounce(vec3 p,vec3 n){ vec3 d=uHit-p; float r2=dot(d,d); return uHitC*(uFlashOn*(.55+.45*dot(n,d)/sqrt(r2+1e-4))/(r2+1.4)); }
+uniform vec4 uTP[3]; uniform vec3 uTD[3]; uniform int uTN;
+vec3 torches(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<3;i++){ if(i>=uTN) break; vec3 d=p-uTP[i].xyz; float r2=dot(d,d), r=sqrt(r2+1e-5); vec3 l=d/r; float an=acos(clamp(dot(l,uTD[i]),-1.,1.)); float k=(exp(-an*an*38.)*.75+exp(-an*an*9.)*.2*smoothstep(1.,.45,an))*smoothstep(uTP[i].w+1.1,uTP[i].w+.3,r); float nl=dot(n,n)>.1?max(-dot(n,l),0.):.12; vec3 h=uTP[i].xyz+uTD[i]*uTP[i].w-p; float w2=uTP[i].w*uTP[i].w; s+=vec3(1.,.95,.84)*(k*nl*53./(r2+2.2)+.75*w2/(w2+2.2)/(dot(h,h)+1.4)*step(.1,uTP[i].w)); } return s; }
+vec3 bounce(vec3 p,vec3 n){ vec3 d=uHit-p; float r2=dot(d,d); vec3 b=uHitC*(uFlashOn*(.55+.45*dot(n,d)/sqrt(r2+1e-4))/(r2+1.4)); return uTN>0?b+torches(p,n):b; }
 vec3 haze(vec3 col,vec3 p){
   if(uUnder>.5){ vec3 v=p-uCam; float L=length(v); v/=L; vec3 q=uCam+v*min(L*.5,3.); vec3 a=ambient(q.xz)*(.55+.45*clamp(v.y+.4,0.,1.)); vec3 lf; vec3 f=flashAt(uCam+v*min(L*.6,2.),lf); return col*exp(-vec3(.42,.075,.06)*L)+(a*vec3(.018,.115,.125)+f*vec3(.004,.02,.02))*(1.-exp(-L*.30)); }
   vec3 d=p-uCam; float L=min(length(d),60.); d=normalize(d); float st=L/float(HAZE), t=st*(HAZE>3?ign(gl_FragCoord.xy):.5), T=1.; vec3 acc=vec3(0.);

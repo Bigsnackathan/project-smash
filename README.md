@@ -24,6 +24,17 @@ A walkable 120 × 120 m backrooms map for the browser. It runs on desktop, phone
 
 Pick **Escape** on the title board, or press `E`. Find five fuses, plug them into the box beside the shutter in the Blackout, then get out. One fuse is at the bottom of the canal, so you have to dive for it. Your best time is saved in the browser. The map and number keys don't teleport you while you are escaping.
 
+## Playing together
+
+Press **Play together** on the title board (or R in the map), open a room, and send the 5-letter code or the invite link to your friends. Up to 8 people fit in a room, on desktop, phone and VR at the same time. In a headset, join the room on the page first, then press Enter VR.
+
+- Everyone has a full body in their own suit colour: it walks, runs, swims, crouches in gorilla mode, and follows your real head, hands and fingers in VR. Look down and you will see yours.
+- Shared: positions, torches, the power switch, the pool balls, and the whole escape. Fuses belong to the team, and the Ballast goes for whoever it notices first.
+- One player hosts. If they leave or crash, the next player takes over and the run carries on.
+- There is no game server. [PeerJS](https://peerjs.com) introduces the browsers to each other through its free public service, then they talk directly over WebRTC. That means people in your room could see your IP address, so share codes with people you know. Some strict networks block it: `check.html` tests yours.
+
+The code is in `src/net.js` (rooms), `src/party.js` (what is shared) and `src/avatar.js` (bodies). The body is sculpted and rigged by `tools/avatar/`.
+
 ## The Ballast
 
 It grew out of the wallpaper and it hums like the lights. It shows up about half a minute into an escape, or as soon as you hold two fuses. It wanders until it sees or hears you, then runs you down on all fours. Break its line of sight, or get into deep water where it can't follow. If it catches you, you wake up somewhere else and keep your fuses. Its footsteps come from where it really is, so listen.
