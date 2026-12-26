@@ -20,23 +20,34 @@ A walkable 120 × 120 m backrooms map for the browser. It runs on desktop, phone
 | The Blackout | Mostly dead lights. Look for the exit sign |
 | The Exit | Is it? |
 
+## Escape
+
+Pick **Escape** on the title board, or press `E`. Find five fuses, plug them into the box beside the shutter in the Blackout, then get out. One fuse is at the bottom of the canal, so you have to dive for it. Your best time is saved in the browser. The map and number keys don't teleport you while you are escaping.
+
+## Water
+
+Deep water is swimmable. The surface ripples around you, things splash, beach balls float and can be pushed, and you have about 24 seconds of air.
+
+- **Desktop:** WASD swims where you look, `Space` rises, `C` dives. Swim at the edge to climb out.
+- **VR:** pull your hands back through the water to swim, or use the left stick. Hands reaching forward slice through with little drag. Swim at the edge to climb out.
+
 ## Controls
 
 | | Desktop | VR controllers | VR hands |
 | --- | --- | --- | --- |
-| Move | WASD, Shift to run | Left stick | |
+| Move | WASD, Shift to run (stamina drains during Escape) | Left stick | |
 | Gorilla arms | | Click the left stick, or pick it in the menu | Pick it in the menu |
 | Teleport | Map (M) or 1 to 0 | Push right stick forward, release | Hold right pinch, release |
 | Turn | Mouse | Right stick, 30° snaps | Turn your body |
 | Torch | F | A or B | Menu |
 | Menu | M | X or Y | Left pinch |
 
-Desktop only: `T` tour, `L` cut the power, `G` lighting only, `V` free camera, `N` sound, `H` hide the interface.
+Desktop only: `E` escape, `T` tour, `L` cut the power, `G` lighting only, `V` free camera, `N` sound, `H` hide the interface.
 On a phone, drag the left side to walk and the right side to look.
 
 ### Gorilla arms
 
-There are no legs in this mode. Push off floors, walls, pillars and crates with your hands to run, climb and leap. Whatever speed your arms had when you let go launches you. Your body bounces off everything, and water and balloons work like trampolines. Tuning values are at the top of `src/gorilla.js`.
+There are no legs in this mode. Push off floors, walls, pillars and crates with your hands to run, climb and leap. Whatever speed your arms had when you let go launches you. Your body bounces off everything, and balloons work like trampolines. Tuning values are at the top of `src/gorilla.js`.
 
 ## Run it
 
