@@ -1,6 +1,6 @@
 // Rooms over WebRTC. One player hosts and relays; if they leave, the next player in line takes over.
 // PeerJS (vendor/peerjs.min.js) only introduces the browsers to each other. Game traffic goes directly between players.
-const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', PRE = 'projsmash-bk-', VER = 1, MAX = 8, wait = ms => new Promise(r => setTimeout(r, ms));
+const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', PRE = 'projsmash-bk-', VER = 2, MAX = 8, wait = ms => new Promise(r => setTimeout(r, ms));
 export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5), validCode = c => c.length === 5 && [...c].every(l => LETTERS.includes(l));
 export const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/g, '').trim().slice(0, 14) || 'Wanderer';
 const num = v => typeof v === 'number' && Number.isFinite(v), int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;

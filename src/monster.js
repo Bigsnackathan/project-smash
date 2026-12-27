@@ -16,7 +16,7 @@ void main(){ vUv=aUv;
   #endif
   vN=vR*normal; vP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }`;
 const frag = common => common + `
-uniform sampler2D uSkin,uNrm,uMix; uniform sampler2DArray uTex; uniform float uGlow; varying vec2 vUv; varying vec3 vP,vN; varying mat3 vR;
+uniform sampler2D uSkin,uNrm,uMix; uniform sampler2DArray uTex; uniform float uGlow,uTuck; varying vec2 vUv; varying vec3 vP,vN; varying mat3 vR;
 #ifdef EXTRA
 varying float vK,vS;
 #endif
@@ -24,6 +24,7 @@ out vec4 oC;
 vec3 lightAt(vec3 p,vec3 n){ vec3 a=ambient(p.xz), b=ambient(p.xz+n.xz*1.5+vec2(.001)); return b*(.62+.38*n.y)+a*.12; }
 void main(){ vec3 V=normalize(uCam-vP),N=normalize(vN); vec3 alb=vec3(.5); float rough=.6,ao=1.,thin=0.; vec3 em=vec3(0.);
   #ifdef EXTRA
+    if(uTuck>.5&&vK>1.5) discard;
     if(!gl_FrontFacing&&vK<.5) N=-N;
     if(vK<.5){ alb=pow(texture(uTex,vec3(vUv,0.)).rgb,vec3(2.2)); vec4 n=texture(uNoise,vUv*1.7+vK); float tear=n.r*.55+n.g*.45; if(tear<vS*vS*.52-.04) discard; alb*=mix(1.,.25,smoothstep(.16,.0,tear-vS*vS*.52+.04))*(1.-.45*vS*n.b); if(!gl_FrontFacing) alb=alb*.4+vec3(.10,.085,.06); rough=.9; }
     else if(vK<1.5){ alb=mix(vec3(.38,.27,.12),vec3(.75,.68,.48),vUv.y); alb*=mix(.35,1.,vUv.y); rough=.25; }
@@ -50,7 +51,7 @@ export class Monster {
     return new Monster(h, a, U, SH, mk, { uSkin: { value: skin }, uNrm: { value: nrm }, uMix: { value: mx } });
   }
   constructor(h, a, U, SH, mk, tex) {
-    this.group = new THREE.Group(); this.u = { ...tex, uGlow: { value: 1 }, uHeart: { value: new V3() }, uVel: { value: new V3() }, uSway: { value: 1 } };
+    this.group = new THREE.Group(); this.u = { ...tex, uGlow: { value: 1 }, uHeart: { value: new V3() }, uVel: { value: new V3() }, uSway: { value: 1 }, uTuck: { value: 0 } };
     const B = this.B = {}, list = this.bones = h.bones.map(b => { const o = new THREE.Bone(); o.name = b.n; o.rest = new V3(...b.h); return B[b.n] = o; }); h.bones.forEach((b, i) => { const o = list[i]; if (b.p < 0) { this.group.add(o); o.position.copy(o.rest); } else { list[b.p].add(o); o.position.copy(o.rest).sub(list[b.p].rest); } o.par = b.p < 0 ? null : list[b.p]; o.wq = new Qt(); o.wp = new V3().copy(o.rest); });
     this.group.updateMatrixWorld(true); const inv = list.map(o => new THREE.Matrix4().makeTranslation(-o.rest.x, -o.rest.y, -o.rest.z)); this.skel = new THREE.Skeleton(list, inv);
     const A = (T, k, s, nz) => new THREE.BufferAttribute(a(k, T), s, nz), com = SH.common.replace('uniform vec3 uAlb[16];', 'uniform vec3 uAlb[16]; uniform vec3 uHeart;');
@@ -72,7 +73,25 @@ export class Monster {
   aim(o, child, to, pole) { // point the rest bone direction at `to`, twisting towards `pole`
     r1.copy(child.rest).sub(o.rest).normalize(); basis(r1, o.restPole ??= new V3(0, 0, o.name.startsWith('arm') || o.name.startsWith('fore') ? -1 : 1), q1); d1.copy(to).sub(o.wp).normalize(); basis(d1, pole, q2); this.set(o, q2.multiply(q1.invert())); this.fk(child); }
   ik(l, target, pole) { const S = this.fk(l.a), d = tv.copy(target).sub(S); let D = d.length(); const m = (l.l1 + l.l2) * .998; if (D > m) { d.multiplyScalar(m / D); D = m; } D = Math.max(D, Math.abs(l.l1 - l.l2) + .02); d.normalize(); const c = cl((l.l1 * l.l1 + D * D - l.l2 * l.l2) / (2 * l.l1 * D), -1, 1), s = Math.sqrt(1 - c * c); pv.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(); mid.copy(S).addScaledVector(d, c * l.l1).addScaledVector(pv, s * l.l1); end.copy(S).addScaledVector(d, D); this.aim(l.a, l.b, mid, pv); this.aim(l.b, l.c, end, pv); }
+  // leaning out from behind a wall, or hanging upside down from a doorway. pk: { type, p, o, h, k, kt }
+  peek(dt) { const K = this.pk, B = this.B, t = this.t, k = K.k += Math.max(-dt * 4.5, Math.min(dt * (K.type ? .75 : .9), K.kt - K.k)), kh = ss(0, .5, k), kf = ss(.25, 1, k), top = K.type === 1, sway = Math.sin(t * .9) * .012 + Math.sin(t * 7.3) * .002, fl = K.p.y; const O = K.o, Hd = K.h;
+    if (top) { this.yaw = Math.atan2(O.x, O.z); tgt.set(K.p.x - O.x * .10, mix(fl + .42, fl - .27, kf) + sway, K.p.z - O.z * .10); gp.set(K.p.x, fl - 1.5, K.p.z); } else { this.yaw = Math.atan2(-Hd.x, -Hd.z); tgt.set(K.p.x + O.x * mix(-.42, .16, kf) + Hd.x * .22, fl + mix(1.72, 1.6, kf) + sway, K.p.z + O.z * mix(-.42, .16, kf) + Hd.z * .22); gp.set(K.p.x - O.x * .5 + Hd.x * .46, fl, K.p.z - O.z * .5 + Hd.z * .46); }
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), dir = (v, o) => o.set(cy * v.x - sy * v.z, v.y, sy * v.x + cy * v.z), loc = (w, o) => dir(tv.copy(w).sub(gp), o); qy.setFromAxisAngle(UP, this.yaw); const ol = dir(O, new V3()), side = Math.sign(ol.x) || 1; loc(tgt, hg);
+    // face whoever it is watching, crown tipped out into the open (or straight down)
+    loc(this.look || gp, fd).sub(hg).normalize(); fd.y = cl(fd.y, -.6, .6); if (fd.z < .15) fd.z = .15; fd.normalize(); const w = Math.sin(t * .55) * .09 * kf; if (top) ux.set(w, -1, 0); else ux.set(side * Math.sin(1.32 * kf + Math.sin(t * .55) * .08), Math.cos(1.32 * kf), 0); ax.crossVectors(ux, fd).normalize(); ux.crossVectors(fd, ax); hq2.setFromRotationMatrix(mat.makeBasis(ax, ux, fd));
+    const H = B.hips; H.position.set(0, 0, 0); H.wp.set(0, 0, 0); if (top) eu.set(.12, 0, Math.PI, 'YXZ'); else eu.set(.10, 0, -side * .30 * kf, 'YXZ'); H.quaternion.setFromEuler(eu); H.wq.copy(H.quaternion); const b = top ? 0 : -side * .27 * kf; this.rel(B.spine1, .08, 0, b); this.rel(B.spine2, .10, 0, b); this.rel(B.chest, .10 + Math.sin(t * 1.3) * .015, 0, b * .8); this.fk(B.neck); this.set(B.neck, qd.copy(B.chest.wq).slerp(hq2, .5)); this.fk(B.head); this.set(B.head, hq2); H.position.copy(hg).sub(B.head.wp); H.wp.copy(H.position); for (const o of [B.spine1, B.spine2, B.chest, B.neck, B.head]) this.fk(o); this.rel(B.jaw, -.12 + .06 * Math.sin(t * .7), 0, 0);
+    for (const l of this.legs) { this.fk(l.a); if (top) foot.copy(l.a.wp).add(tv.set(l.s * .1, .75, -.25)); else foot.set(l.s * .15 - side * .20, .13, l.s * side > 0 ? .02 : -.10); pole.set(l.s * .7, .1, top ? -1 : .6); this.ik(l, foot, pole); this.set(l.c, qa.identity()); this.rel(B['toe' + (l.s > 0 ? 'L' : 'R')], 0, 0, 0); }
+    for (const l of this.arms) { const s = l.s, n = s > 0 ? 'L' : 'R'; this.rel(B['clav' + n], 0, 0, 0); this.fk(l.a); const tap = (Math.sin(t * .8 + s) > .82 ? Math.max(0, Math.sin(t * 11)) : 0) * .22;
+      if (top) { hang.set(s * .27, fl - gp.y + mix(.35, -.02, kh), mix(-.25, .13, kh)); foot.copy(hang); pole.set(s, .5, -1.2); this.ik(l, foot, pole); eu.set(-.25, s * .5, s * .1, 'YXZ'); this.set(l.c, qa.setFromEuler(eu)); }
+      else { const hi = s * side > 0; tv.set(K.p.x + O.x * mix(-.16, .055, kh) + Hd.x * mix(.22, .07, kh), fl + (hi ? 2.02 : 1.17) + sway * .5, K.p.z + O.z * mix(-.16, .055, kh) + Hd.z * mix(.22, .07, kh)); loc(foot.copy(tv), hang); pole.set(-side * mix(1.2, .3, kh), hi ? -.4 : -1, -.8); this.ik(l, hang, pole); dir(Hd, ay); dir(O, ax); if (s < 0) ax.negate(); az.crossVectors(ax, ay); this.set(l.c, qa.setFromRotationMatrix(mat.makeBasis(ax, ay, az))); eu.set(hi ? .30 : -.30, 0, 0); l.c.wq.multiply(qc.setFromEuler(eu)); this.set(l.c, qa.copy(l.c.wq)); }
+      for (let f = 0; f < 4; f++) for (let j = 0; j < 3; j++) { const o = B[(f < 3 ? 'f' + f : 'th') + j + n], c = top ? .32 : .05 + (j ? .12 : 0) + (f === 1 ? tap : 0); f < 3 ? this.rel(o, -(f - 1) * (j ? 0 : .30), 0, -s * c) : this.rel(o, .25, 0, s * .1); } }
+    this.group.position.copy(gp); this.group.quaternion.copy(qy); this.group.updateMatrixWorld(true); this.u.uGlow.value = .05; this.u.uHeart.value.set(0, -50, 0); this.u.uVel.value.set(0, 0, 0); this.scream = 0; this.pupils(dt, 1); B.head.getWorldPosition(this.headAt ??= new V3()); }
+  // two pale points in the sockets, only while it is hunting quietly
+  pupils(dt, on) { if (!this.eyes) return; this.eyeK = (this.eyeK || 0) + (on - (this.eyeK || 0)) * Math.min(1, dt * 5); const bl = Math.sin(this.t * .7) > .985 ? .1 : 1; for (const e of this.eyes) { e.visible = this.eyeK > .03; e.scale.set(1, bl, 1).multiplyScalar(Math.max(.01, this.eyeK)); } }
+  addEyes(mk) { const P = this.group.children.find(o => o.isSkinnedMesh).geometry.attributes.position, h = this.B.head; this.eyes = [-1, 1].map(s => { let z = -9; const x = s * .037, y = h.rest.y + .10; for (let i = 0; i < P.count; i++) if (Math.hypot(P.getX(i) - x, P.getY(i) - y) < .014) z = Math.max(z, P.getZ(i)); const o = new THREE.Mesh(new THREE.SphereGeometry(.0105, 14, 10), mk); o.position.set(x, .10, (z > -8 ? z : .09) + .002 - h.rest.z); o.visible = false; h.add(o); return o; }); }
   update(dt, t) {
+    this.u.uTuck.value = this.pk ? 1 : 0; if (this.wasTop && !this.pk) this.drop = 1; this.wasTop = this.pk?.type === 1; this.drop = Math.max(0, (this.drop || 0) - dt * 2.6); const shown = !(this.pk && this.pk.type && this.pk.k < .05 && !this.pk.kt); if (shown !== this.shown) { this.shown = shown; for (const o of this.group.children) if (o.isSkinnedMesh) o.visible = shown; }
+    if (this.pk) { this.t += dt; this.peek(dt); return; } this.sneakK = (this.sneakK || 0) + ((this.sneak || 0) - (this.sneakK || 0)) * Math.min(1, dt * 3); this.pupils(dt, this.sneakK > .3 ? 1 : 0); const sn = this.sneakK;
     this.t += dt; t = this.t; const B = this.B, v = this.speed, run = this.run += (ss(2.4, 3.6, v) - this.run) * (1 - Math.exp(-dt * 5)), wk = ss(.05, .5, v), idle = 1 - wk;
     if (this.screamT >= 0) { this.screamT += dt; if (this.screamT > 2.3) this.screamT = -1; } const sc = this.screamT < 0 ? 0 : ss(0, .28, this.screamT) * ss(2.3, 1.75, this.screamT); this.scream = sc;
     const freq = mix(mix(.55, .62 + v * .16, wk), 1.15 + v * .16, run); this.phase += dt * freq * (wk > .02 ? 1 : 0); const ph = this.phase;
@@ -87,11 +106,11 @@ export class Monster {
     if (run > .12) for (const l of this.arms) stepLimb(l, .42, .27, .62, .26, true); else for (const l of this.arms) this.home(l, .27, .62, l.at);
     // hips and spine
     const c2 = Math.cos(ph * TAU * 2), s1 = Math.sin(ph * TAU), br = Math.sin(t * 1.25), gal = Math.sin(ph * TAU + .6);
-    const hy = mix(1.17 - .035 * idle + .028 * c2 * wk + br * .006, .92 + gal * .075, run) + sc * .07 * (1 - run); const H = B.hips; H.position.set((s1 * .035 * wk + Math.sin(t * .37) * .025 * idle) * (1 - run), hy, mix(-.05, -.20, run)); H.wp.copy(H.position);
+    const hy = mix(1.17 - .035 * idle + .028 * c2 * wk + br * .006, .92 + gal * .075, run) + sc * .07 * (1 - run) - sn * .20 * (1 - run); const H = B.hips; H.position.set((s1 * .035 * wk + Math.sin(t * .37) * .025 * idle) * (1 - run), hy, mix(-.05, -.20, run)); H.wp.copy(H.position);
     eu.set(mix(.16 + .05 * wk, 1.02 + gal * .16, run) - sc * .16, s1 * .10 * wk * (1 - run), s1 * .05 * wk * (1 - run) + Math.sin(t * .37) * .03 * idle, 'YXZ'); H.quaternion.setFromEuler(eu); H.wq.copy(H.quaternion);
     // nervous twitches while it stands
     const T = this.tw; T.t -= dt; if (T.t < 0) { T.n = Math.random(); T.t = T.n < .45 ? .05 + Math.random() * .09 : .5 + Math.random() * 2.6; T.b.set((Math.random() - .5) * .5, (Math.random() - .5) * 1.1, (Math.random() - .5) * 1.3).multiplyScalar(mix(1, .45, wk) * (1 - run * .7)); } T.a.lerp(T.b, 1 - Math.exp(-dt * 26));
-    const hun = mix(.20 + .05 * br * idle, -.06 - gal * .13, run), shk = sc * Math.sin(t * 57) * .035;
+    const hun = sn * .16 * (1 - run) + mix(.20 + .05 * br * idle, -.06 - gal * .13, run), shk = sc * Math.sin(t * 57) * .035;
     this.rel(B.spine1, hun * .7 - sc * .22, -s1 * .07 * wk, -s1 * .03 * wk + T.a.z * .05); this.rel(B.spine2, hun - sc * .28, -s1 * .08 * wk + T.a.y * .05, T.a.z * .06); this.rel(B.chest, hun * 1.15 + br * .022 * idle - sc * .30, -s1 * .07 * wk + shk, T.a.z * .05 - s1 * .03 * wk);
     // head: hangs, then snaps towards whatever it is watching
     if (this.look) { loc(this.look, tv).sub(this.fk(B.neck)).normalize(); const lim = cl(tv.z, -.2, 1); if (lim > -.15) this.lookQ.lerp(tv, 1 - Math.exp(-dt * mix(3.2, 9, run))); else this.lookQ.lerp(Z, .05); } else this.lookQ.lerp(tv.set(Math.sin(t * .31) * .5, -.12, 1).normalize(), 1 - Math.exp(-dt * 1.6)); this.lookQ.normalize();
@@ -105,10 +124,10 @@ export class Monster {
       hang.set(S.x + s * (.13 + .02 * br), S.y - .99 + (s < 0 ? .05 : 0), S.z + .10 + sw * .26 + T.a.x * .05); hang.x += T.a.y * .06; rec.set(s * .80, 1.52 + Math.sin(t * 31 + s) * .02, S.z + .42); hang.lerp(rec, sc * (1 - run)); loc(l.at, foot); foot.y += .30; foot.z -= .05; hang.lerp(foot, ss(.12, .7, run)); pole.set(s * .55, mix(.1, .75, run), -1); this.ik(l, hang, pole);
       const lift = l.sw >= 0 ? Math.sin(Math.PI * cl(l.sw)) : 0; qa.copy(l.b.wq); eu.set(mix(-.15, -.75 + lift * 1.1, run) - sc * .9, s * .2, s * (mix(-.10, 0, run) - sc * .3), 'YXZ'); qa.multiply(qc.setFromEuler(eu)); if (run > .01) { eu.set(-.35 + lift * 1.2, 0, 0, 'YXZ'); qa.slerp(qc.setFromEuler(eu), run); } this.set(l.c, qa);
       for (let f = 0; f < 4; f++) for (let k = 0; k < 3; k++) { const b = B[(f < 3 ? 'f' + f : 'th') + k + n], fl = Math.sin(t * (1.1 + f * .27) + f * 1.7 + s) * .5 + .5, tap = Math.max(0, Math.sin(t * 9 - f * .9)) * (T.n < .45 ? .4 : 0) * idle, cur = mix(.12 + .30 * fl + tap, -.18 + lift * .5, run) * (1 - sc) - sc * (k ? -.32 : .42); f < 3 ? this.rel(b, -(f - 1) * (.06 + .16 * sc) * (k ? 0 : 1), 0, -s * cur) : this.rel(b, cur * .8, 0, s * cur * .3); } }
-    this.group.position.copy(this.pos); this.group.quaternion.copy(yawQ); this.group.updateMatrixWorld(true);
+    this.group.position.copy(this.pos); this.group.position.y += this.drop * this.drop * 1.1; this.group.quaternion.copy(yawQ); this.group.updateMatrixWorld(true);
     // its tubes: a failing ballast, blazing when it screams
-    const fz = Math.sin(t * 43) * Math.sin(t * 17.3) + Math.sin(t * 7.1) * .6, g = (fz > .72 ? .12 : .75 + .25 * Math.sin(t * 120)) * (Math.sin(t * .9) > -.75 ? 1 : .25); this.u.uGlow.value = mix(g, 1.6 + Math.sin(t * 90) * .5, Math.max(sc, run * .45)); this.u.uHeart.value.copy(B.chest.rest).add(tv.set(.01, .02, .09)); this.u.uHeart.value.set(.01, 1.80, .045).sub(B.chest.rest).applyMatrix4(B.chest.matrixWorld); this.u.uVel.value.lerp(this.vel, 1 - Math.exp(-dt * 6)); B.head.getWorldPosition(this.headAt ??= new V3());
+    const fz = Math.sin(t * 43) * Math.sin(t * 17.3) + Math.sin(t * 7.1) * .6, g = (fz > .72 ? .12 : .75 + .25 * Math.sin(t * 120)) * (Math.sin(t * .9) > -.75 ? 1 : .25); this.u.uGlow.value = mix(g, 1.6 + Math.sin(t * 90) * .5, Math.max(sc, run * .45)) * (1 - sn * .8); this.u.uHeart.value.copy(B.chest.rest).add(tv.set(.01, .02, .09)); this.u.uHeart.value.set(.01, 1.80, .045).sub(B.chest.rest).applyMatrix4(B.chest.matrixWorld); this.u.uVel.value.lerp(this.vel, 1 - Math.exp(-dt * 6)); B.head.getWorldPosition(this.headAt ??= new V3());
   }
 }
-const qi = new Qt(), qy = new Qt(), qa = new Qt(), qb = new Qt(), qc = new Qt(), qd = new Qt(), qI = new Qt(), q1 = new Qt(), q2 = new Qt(), eu = new THREE.Euler(), r1 = new V3(), d1 = new V3(), tv = new V3(), pv = new V3(), mid = new V3(), end = new V3(), hv = new V3(), foot = new V3(), pole = new V3(), hang = new V3(), rec = new V3(), bx = new V3(), bz = new V3(), mat = new THREE.Matrix4();
+const tgt = new V3(), gp = new V3(), hg = new V3(), fd = new V3(), ux = new V3(), ax = new V3(), ay = new V3(), az = new V3(), hq2 = new Qt(), qi = new Qt(), qy = new Qt(), qa = new Qt(), qb = new Qt(), qc = new Qt(), qd = new Qt(), qI = new Qt(), q1 = new Qt(), q2 = new Qt(), eu = new THREE.Euler(), r1 = new V3(), d1 = new V3(), tv = new V3(), pv = new V3(), mid = new V3(), end = new V3(), hv = new V3(), foot = new V3(), pole = new V3(), hang = new V3(), rec = new V3(), bx = new V3(), bz = new V3(), mat = new THREE.Matrix4();
 function basis(dir, pole, q) { bx.crossVectors(dir, pole); if (bx.lengthSq() < 1e-6) bx.set(1, 0, 0); bx.normalize(); bz.crossVectors(bx, dir); mat.makeBasis(bx, dir, bz); return q.setFromRotationMatrix(mat); }
