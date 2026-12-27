@@ -37,7 +37,7 @@ The code is in `src/net.js` (rooms), `src/party.js` (what is shared) and `src/av
 
 ## The Ballast
 
-It grew out of the wallpaper and it hums like the lights. It shows up about half a minute into an escape, or as soon as you hold two fuses. It wanders until it sees or hears you, then runs you down on all fours. Break its line of sight, or get into deep water where it can't follow. If it catches you, you wake up somewhere else and keep your fuses. Its footsteps come from where it really is, so listen.
+It grew out of the wallpaper and it hums like the lights. It shows up about half a minute into an escape, or as soon as you hold two fuses, and it can appear in any part of the map. From then on it wanders wherever it likes and has no idea where you are until it sees or hears you. Then it runs you down on all fours. Break its line of sight, or get into deep water where it can't follow. If it catches you, you wake up somewhere else and keep your fuses. Its footsteps come from where it really is, so listen.
 
 **Meet the monster** on the title board lets you look at it safely. The model is sculpted, painted and rigged by the scripts in `tools/monster/`, and the animation is in `src/monster.js`.
 
