@@ -53,7 +53,7 @@ export class Party {
     else if (m.t === 'say' && typeof m.a === 'string') { if (g.on || m.f) this.say(m.a.slice(0, 40), String(m.b ?? '').slice(0, 80), cl(num(m.s) ? m.s : 5, 1, 14)); }
     else if (m.t === 'kill') g.kill({ h: m.h, id: m.id, part: cl(m.part | 0, 0, 3) });
     else if (m.t === 'dead') g.die(String(m.w || 'It found you').slice(0, 40), true); else this.extra?.(m); }
-  begin(mode, who) { const g = this.game; let by = -2; if (mode === 'hunt') { const all = g.players.filter(q => !q.dead); if (all.length < 2) { this.say('Monster Hunt needs 2 players', 'Invite someone with the room code'); return; } by = all[Math.random() * all.length | 0].id; } g.start(mode, by); this.toRoom(); if (this.net.on && who) this.net.cast({ t: 'say', a: mode === 'hunt' ? 'Monster Hunt' : 'Find 5 fuses', b: who + ' started a round', s: 5, f: 1 }); }
+  begin(mode, who) { const g = this.game; let by = -2; if (mode === 'hunt') { const alive = g.players.filter(q => !q.dead), all = alive.length ? alive : g.players; if (g.players.length < 2) { this.say('Monster Hunt needs 2 players', 'Invite someone with the room code'); return; } by = all[Math.random() * all.length | 0].id; } for (const q of g.players) if (q.dead) this.wake?.(q.id); g.start(mode, by); this.toRoom(); if (this.net.on && who) this.net.cast({ t: 'say', a: mode === 'hunt' ? 'Monster Hunt' : 'Find 5 fuses', b: who + ' started a round', s: 5, f: 1 }); }
   // the escape button, for hosts, guests and people on their own; true if a run began here
   ask(md = 'escape') { const n = this.net; if (n.on && !n.host) { n.send({ t: 'go', md }); return false; } this.begin(md, n.on ? n.name : ''); return true; }
   get mayStop() { return !this.net.on || this.net.host; }
