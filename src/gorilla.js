@@ -1,5 +1,6 @@
 // Arm-powered movement: hands grip what they touch, pushing moves the body, letting go launches it, bodies bounce.
 import { Vector3 } from 'three';
+import { cell } from './level.js';
 export const TUNE = {
   launch: 1.3,        // speed kept (and boosted) when you push off
   maxSpeed: 8.5,      // m/s
@@ -14,20 +15,23 @@ const T = TUNE, N = 240, NONE = [null, null];
 export class Collider {
   constructor(L) { this.L = L; this.c = { n: new Vector3(), d: 0, soft: false, cell: 0 }; this.map = new Map();
     for (const s of L.shapes) { let x, z, hx, hz; if (s[0] === 9) { const [, ax, u, w0, w1, r] = s; [x, hx, z, hz] = ax ? [u + r, r, (w0 + w1) / 2, (w1 - w0) / 2] : [(w0 + w1) / 2, (w1 - w0) / 2, u + r, r]; } else { x = s[1]; z = s[3]; hx = s[4]; hz = s[6]; if (s[0] === 2) { hx = s[5]; hz = s[4]; } if (s[0] === 3) hz = s[5]; if (s[7]) { const c = Math.abs(Math.cos(s[7])), q = Math.abs(Math.sin(s[7])); [hx, hz] = [hx * c + hz * q, hx * q + hz * c]; } s[8] = Math.cos(s[7]); s[9] = Math.sin(s[7]); }
-      for (let j = Math.floor(z - hz - .25); j <= Math.floor(z + hz + .25); j++) for (let i = Math.floor(x - hx - .25); i <= Math.floor(x + hx + .25); i++) { const k = j * 1000 + i; this.map.has(k) ? this.map.get(k).push(s) : this.map.set(k, [s]); } } }
-  ground(x, z) { const i = Math.floor(z * 2) * N + Math.floor(x * 2), L = this.L; return L.solid[i] === 0 ? (L.water[i] - L.floor[i] > 1.3 ? L.water[i] - .9 : L.floor[i]) : 0; }
-  water(x, z) { const i = Math.floor(z * 2) * N + Math.floor(x * 2), L = this.L; return L.solid[i] === 0 && L.water[i] > -9 ? L.water[i] : -99; }
+      for (let j = Math.floor(z - hz - .25); j <= Math.floor(z + hz + .25); j++) for (let i = Math.floor(x - hx - .25); i <= Math.floor(x + hx + .25); i++) { const k = j * 65536 + i; this.map.has(k) ? this.map.get(k).push(s) : this.map.set(k, [s]); } } }
+  // furniture in generated rooms comes and goes with them
+  add(id, list) { const at = []; for (const s of list) { const R = Math.hypot(s[4], s[6]) + .25; s[8] = Math.cos(s[7]); s[9] = Math.sin(s[7]); for (let j = Math.floor(s[3] - R); j <= Math.floor(s[3] + R); j++) for (let i = Math.floor(s[1] - R); i <= Math.floor(s[1] + R); i++) { const k = j * 65536 + i; let l = this.map.get(k); if (!l) this.map.set(k, l = []); l.push(s); at.push([k, s]); } } (this.extra ??= new Map()).set(id, at); }
+  remove(id) { for (const [k, s] of this.extra?.get(id) || []) { const l = this.map.get(k), i = l?.indexOf(s); if (i >= 0) l.splice(i, 1); if (l && !l.length) this.map.delete(k); } this.extra?.delete(id); }
+  ground(x, z) { const L = this.L, i = cell(L, x, z); if (i < 0) return 0; return L.solid[i] === 0 ? (L.water[i] - L.floor[i] > 1.3 ? L.water[i] - .9 : L.floor[i]) : 0; }
+  water(x, z) { const L = this.L, i = cell(L, x, z); if (i < 0) return -99; return L.solid[i] === 0 && L.water[i] > -9 ? L.water[i] : -99; }
   // deepest overlap of a sphere with the world, written to this.c; false when clear
   test(p, r) {
     const L = this.L, c = this.c; let best = 1e-5; const hit = (d, x, y, z, soft, cell) => { if (d > best) { best = d; c.d = d; c.n.set(x, y, z); c.soft = soft; c.cell = cell; } };
-    const cx = Math.floor(p.x * 2), cz = Math.floor(p.z * 2), here = Math.max(0, Math.min(N * N - 1, cz * N + cx));
+    const X0 = L.ox, Z0 = L.oz, cx = Math.floor((p.x - X0) * 2), cz = Math.floor((p.z - Z0) * 2), here = Math.max(0, Math.min(N * N - 1, cz * N + cx));
     for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
-      const out = i < 0 || j < 0 || i >= N || j >= N, k = j * N + i, qx = Math.max(i * .5, Math.min(i * .5 + .5, p.x)), qz = Math.max(j * .5, Math.min(j * .5 + .5, p.z)), dx = p.x - qx, dz = p.z - qz, h2 = dx * dx + dz * dz; if (h2 >= r * r) continue; const mine = i === cx && j === cz;
+      const out = i < 0 || j < 0 || i >= N || j >= N, k = j * N + i, qx = Math.max(X0 + i * .5, Math.min(X0 + i * .5 + .5, p.x)), qz = Math.max(Z0 + j * .5, Math.min(Z0 + j * .5 + .5, p.z)), dx = p.x - qx, dz = p.z - qz, h2 = dx * dx + dz * dz; if (h2 >= r * r) continue; const mine = i === cx && j === cz;
       if (out || L.solid[k]) { if (mine) continue; const h = Math.sqrt(h2); if (h > 1e-6) hit(r - h, dx / h, 0, dz / h, false, here); continue; }
       const wet = false, f = L.floor[k], t = L.ceil[k];
       if (mine) { if (p.y - f < r) hit(r - p.y + f, 0, 1, 0, false, k); if (t - p.y < r) hit(r - t + p.y, 0, -1, 0, false, k); continue; }
       for (const [y, s] of [[f, 1], [t, -1]]) { const dy = (p.y - y) * s; if (dy >= r) continue; if (dy <= 0) { const h = Math.sqrt(h2); if (h > 1e-6) hit(r - h, dx / h, 0, dz / h, false, here); } else { const d = Math.sqrt(h2 + dy * dy); if (d < r && d > 1e-6) hit(r - d, dx / d, dy * s / d, dz / d, s > 0 && wet, k); } } }
-    for (const s of this.map.get(Math.floor(p.z) * 1000 + Math.floor(p.x)) || []) this.shape(s, p, r, hit, here);
+    for (const s of this.map.get(Math.floor(p.z) * 65536 + Math.floor(p.x)) || []) this.shape(s, p, r, hit, here);
     return best > 1e-5; }
   shape(s, p, r, hit, cell) {
     if (s[0] === 9) { const [, ax, u0, w0, w1, R, sp] = s, u = (ax ? p.x : p.z) - u0 - R, w = ax ? p.z : p.x, y = p.y - sp; if (y <= 0 || Math.abs(u) > R + r || y > R + r) return; const d = Math.hypot(u, y), put = (dep, nu, ny, nw) => hit(dep, ax ? nu : nw, ny, ax ? nw : nu, false, cell);

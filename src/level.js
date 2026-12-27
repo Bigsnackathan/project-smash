@@ -1,6 +1,6 @@
 // Loads the packed level and builds meshes, lookup textures and collision.
 import * as THREE from 'three';
-export const cell = (L, x, z) => { const i = Math.floor(x * 2), j = Math.floor(z * 2); return i < 0 || j < 0 || i >= 240 || j >= 240 ? -1 : j * 240 + i; };
+export const cell = (L, x, z) => { const i = Math.floor((x - L.ox) * 2), j = Math.floor((z - L.oz) * 2); return i < 0 || j < 0 || i >= 240 || j >= 240 ? -1 : j * 240 + i; };
 export async function loadLevel(lite, progress) {
   const get = async (u, t = 'arrayBuffer') => { const r = await fetch(new URL('../assets/' + u, import.meta.url)); if (!r.ok) throw Error(`${u}: HTTP ${r.status}`); const d = await r[t](); progress(); return d; };
   const bmp = async u => createImageBitmap(await get(u, 'blob'), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -8,7 +8,7 @@ export async function loadLevel(lite, progress) {
   const h = new Uint8Array(gz, 0, 2); // some hosts unzip .gz on the way
   const raw = h[0] === 0x1f && h[1] === 0x8b ? await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : gz;
   const arr = (n, T) => { const [o, l] = meta.off[n]; return new T(raw, o, l / T.BYTES_PER_ELEMENT); };
-  const L = { meta, shapes, solid: arr('solid', Uint8Array), floor: arr('floor', Float32Array), ceil: arr('ceil', Float32Array), mats: arr('mats3', Uint8Array), zone: arr('zone', Uint8Array), water: arr('water', Float32Array), block: arr('block', Uint8Array), tour: arr('tour', Float32Array), pvs: arr('pvs', Uint8Array), amb: arr('amb', Uint8Array) };
+  const L = { ox: 0, oz: 0, ver: 0, meta, shapes, solid: arr('solid', Uint8Array), floor: arr('floor', Float32Array), ceil: arr('ceil', Float32Array), mats: arr('mats3', Uint8Array), zone: arr('zone', Uint8Array), water: arr('water', Float32Array), block: arr('block', Uint8Array), tour: arr('tour', Float32Array), pvs: arr('pvs', Uint8Array), amb: arr('amb', Uint8Array) };
   const N = 240, N2 = N * N;
   const layers = async (img, size) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d', { willReadFrequently: true }); const d = new Uint8Array(size * size * 64); const s = img.width / 4;
     for (let i = 0; i < 16; i++) { g.drawImage(img, i % 4 * s, (i >> 2) * s, s, s, 0, 0, size, size); d.set(g.getImageData(0, 0, size, size).data, i * size * size * 4); if (i % 4 === 3) await new Promise(r => setTimeout(r)); }
@@ -22,7 +22,7 @@ export async function loadLevel(lite, progress) {
   const ns = 256, nd = new Uint8Array(ns * ns * 4); { // tileable fractal noise, equalised to 0..1
     let s = 9; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let c = 0; c < 4; c++) { const f = new Float32Array(ns * ns); for (let o = 0, a = 1; o < 5; o++, a *= .52) { const n = 4 << o, g = Float32Array.from({ length: n * n }, rnd); for (let y = 0; y < ns; y++) for (let x = 0; x < ns; x++) { let u = x / ns * n, v = y / ns * n; const i = u | 0, j = v | 0; u -= i; v -= j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const q = (p, r) => g[(r % n) * n + p % n]; f[y * ns + x] += a * ((q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v); } } let lo = 9, hi = -9; for (const v of f) { lo = Math.min(lo, v); hi = Math.max(hi, v); } f.forEach((v, i) => nd[i * 4 + c] = (v - lo) / (hi - lo) * 255); } }
   const noise = data(nd, ns, ns, THREE.UnsignedByteType, THREE.LinearFilter); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.generateMipmaps = true; noise.minFilter = THREE.LinearMipmapLinearFilter;
-  L.tex = { uAmb: data(a0, N, N, THREE.UnsignedByteType, THREE.LinearFilter), uAmbG: data(a1, N, N, THREE.UnsignedByteType, THREE.LinearFilter), uGrid: data(grid, N, N, THREE.FloatType, THREE.NearestFilter), uLampTex: data(lampT, N, N, THREE.HalfFloatType, THREE.LinearFilter), uNoise: noise,
+  L.core = { a0: Uint8Array.from(a0), a1: Uint8Array.from(a1), lamp: Uint16Array.from(lampT) }; L.tex = { uAmb: data(a0, N, N, THREE.UnsignedByteType, THREE.LinearFilter), uAmbG: data(a1, N, N, THREE.UnsignedByteType, THREE.LinearFilter), uGrid: data(grid, N, N, THREE.FloatType, THREE.NearestFilter), uLampTex: data(lampT, N, N, THREE.HalfFloatType, THREE.LinearFilter), uNoise: noise,
     uTex: await layers(albedo, lite ? 512 : 1024), uSurf: await layers(surface, lite ? 512 : 1024), uLight: lm(light), uFlick: lm(flick), uDirTex: lm(dir) };
   const A = (n, T, s, norm) => new THREE.BufferAttribute(arr(n, T), s, norm);
   const wAttr = { position: A('wPos', Float32Array, 3), normal: A('wNrm', Int8Array, 4, true), aUv: A('wUv', Float32Array, 2), aLm: A('wLm', Float32Array, 2), aHM: A('wHM', Float32Array, 2) }, wIdx = A('wIdx', Uint32Array, 1);
@@ -46,5 +46,5 @@ export function waterGeometry(L) { const p = [], ix = []; for (const [x0, x1, z0
 export function canStand(L, x, z, y, r = .24, deep = false) {
   for (let k = 0; k < 9; k++) { const a = k * Math.PI / 4, q = k === 8 ? 0 : r, X = x + Math.cos(a) * q, Q = z + Math.sin(a) * q, i = cell(L, X, Q);
     if (i < 0 || L.solid[i]) return false; const f = L.floor[i]; if (f - y > .42 || (f < -1.5 && !(deep && L.water[i] > -9)) || L.ceil[i] - Math.max(f, y) < 1.85) return false;
-    if (L.block[Math.floor(Q * 4) * 480 + Math.floor(X * 4)] && y < f + 1.5) return false; } return true; }
+    if (L.block[Math.floor((Q - L.oz) * 4) * 480 + Math.floor((X - L.ox) * 4)] && y < f + 1.5) return false; } return true; }
 export const floorAt = (L, x, z) => { const i = cell(L, x, z); return i < 0 || L.solid[i] ? 0 : L.floor[i]; };
