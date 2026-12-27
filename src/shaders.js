@@ -159,17 +159,20 @@ void main(){ float s=vG<.5?uMain:vG<1.5?uSig.x:vG<2.5?uSig.y:uSig.z; vec3 c=vC*s
     c*=tube*prism; c+=vec3(.5,.49,.44)*e*.3; float fr=smoothstep(.028,.024,ed); c=mix(c,vec3(.62,.6,.54)*(e*.3+vC*s*.02),fr*(1.-far*.3)); }
   c=haze(c,vP); if(vP.x<0.||vP.z<0.||vP.x>120.||vP.z>120.) c*=1.-smoothstep(uFar*.62,uFar*.96,length(vP.xz-uCam.xz)); oC=finish(c,1.); }`;
 
-export const waterV = `out vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
+export const waterV = `uniform float uTime; out vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
 export const waterF = common + /* glsl */`
 in vec3 vP; out vec4 oC;
 void main(){ vec3 V=uCam-vP; float dist=length(V); V/=dist; float t=uTime;
   vec2 n=(texture(uNoise,vP.xz*.12+vec2(t*.009,t*.006)).rg-.5)*1.1+(texture(uNoise,vP.xz*.34-vec2(t*.016,-t*.011)).gb-.5)*.6+(texture(uNoise,vP.xz*.9+vec2(-t*.03,t*.024)).br-.5)*.22;
-  float cp=vP.z<33.?1.:.55; vec2 rg; vec4 rh=rip(vP.xz,rg); vec3 N=normalize(vec3(n.x*.16*cp-rg.x*1.5,1.,n.y*.16*cp-rg.y*1.5));
+  float cp=vP.z<33.?1.:.55; vec2 rg; vec4 rh=rip(vP.xz,rg); vec3 wv=vec3(.020*cos(dot(vP.xz,vec2(.9,.5))+1.1*t),.013*cos(dot(vP.xz,vec2(-.6,1.1))+1.5*t),.008*cos(dot(vP.xz,vec2(1.7,-1.3))+2.1*t)); vec2 sw=wv.x*vec2(.9,.5)+wv.y*vec2(-.6,1.1)+wv.z*vec2(1.7,-1.3);
+  vec3 N=normalize(vec3(n.x*.16*cp-rg.x*1.7-sw.x*1.6,1.,n.y*.16*cp-rg.y*1.7-sw.y*1.6));
   if(uUnder>.5){ float ca=abs(dot(N,V)), tir=smoothstep(.72,.60,ca); vec3 up=ambient(vP.xz); vec3 lm=lampAt(vP.xz-V.xz/max(-V.y,.15)*2.5,.0); vec3 c=mix(lm*.35+up*vec3(.05,.13,.14),up*vec3(.015,.085,.095)*(1.+dot(rg,vec2(3.)))+caustic(mod(vP.xz*1.7,6.2832)-250.)*up*.03,tir); c=haze(c,vP); float al=mix(.45,.96,tir); if(uDirect>.5) oC=vec4(srgb(aces(c*uExposure*1.5))*al,al); else oC=vec4(c*al,al); return; }
   vec3 R=reflect(-V,N); R.y=max(abs(R.y),.02);
   float f=.02+.98*pow(1.-max(dot(N,V),0.),5.); vec3 r=march(vP+vec3(0.,.003,0.),normalize(R),REFL,.9);
   vec3 fl; vec3 F3=flashAt(vP,fl); vec3 H=normalize(V+fl); r+=F3*pow(max(dot(N,H),0.),400.)*6.;
-  float fo=smoothstep(.035,.12,abs(rh.g)*2.+abs(rh.b)*.8)*smoothstep(.35,.7,texture(uNoise,vP.xz*2.3+t*.05).r); vec3 base=ambient(vP.xz)*(vec3(.006,.02,.022)+fo*.22); float a=clamp(f+.05+fo*.5,0.,1.); vec3 c=haze(r*f+base,vP);
+  float fo=smoothstep(.035,.12,abs(rh.g)*2.+abs(rh.b)*.8)*smoothstep(.35,.7,texture(uNoise,vP.xz*2.3+t*.05).r); // the further you look through it, the greener and thicker it gets
+  float d0=max(0.,vP.y-texelFetch(uGrid,ivec2(clamp((vP.xz-uWO)*2.,0.,239.)),0).r); vec2 fp=vP.xz-V.xz/max(V.y,.35)*d0*.7; vec4 gd=texelFetch(uGrid,ivec2(clamp((fp-uWO)*2.,0.,239.)),0); float dep=gd.a>.5?d0:max(0.,vP.y-gd.r), path=dep/max(V.y*.6+.4,.4), th=1.-exp(-path*.19);
+  vec3 am=ambient(vP.xz), base=am*(vec3(.006,.02,.022)+fo*.24+mix(vec3(.02,.075,.075),vec3(.008,.045,.055),clamp(dep*.4,0.,1.))*th); float a=clamp(f+.04+fo*.5+th*.62,0.,1.); vec3 c=haze(r*f+base,vP);
   if(uDirect>.5){ vec3 q=srgb(aces(c/a*uExposure*1.5))*a; oC=vec4(q,a); } else oC=vec4(min(c,vec3(40.)),a); }`;
 
 export const dynV = `uniform float uEmit; out vec3 vN,vP; void main(){ vec4 p=vec4(position,1.);
@@ -184,4 +187,6 @@ export const dynF = common + `uniform vec3 uCol; uniform float uEmit; in vec3 vN
 export const fsV = `out vec2 u; void main(){ u=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
 export const downF = `precision highp float; uniform sampler2D uT; uniform vec2 uPx; in vec2 u; out vec4 o; void main(){ vec3 c=texture(uT,u).rgb*4.; for(int i=0;i<4;i++){ vec2 d=vec2(i%2*2-1,i/2*2-1); c+=texture(uT,u+d*uPx).rgb*2.+texture(uT,u+d*uPx*.5).rgb; } o=vec4(c/16.,1.); }`;
 export const upF = `precision highp float; uniform sampler2D uT,uB; uniform vec2 uPx; uniform float uK; in vec2 u; out vec4 o; void main(){ vec3 c=texture(uT,u).rgb*4.; c+=(texture(uT,u+vec2(uPx.x,0.)).rgb+texture(uT,u-vec2(uPx.x,0.)).rgb+texture(uT,u+vec2(0.,uPx.y)).rgb+texture(uT,u-vec2(0.,uPx.y)).rgb)*2.; c+=texture(uT,u+uPx).rgb+texture(uT,u-uPx).rgb+texture(uT,u+vec2(uPx.x,-uPx.y)).rgb+texture(uT,u-vec2(uPx.x,-uPx.y)).rgb; o=vec4(mix(texture(uB,u).rgb,c/16.,uK),1.); }`;
-export const finalF = common + `uniform sampler2D uT,uB; uniform float uFx; in vec2 u; out vec4 o; uniform float uFear,uFade; void main(){ vec2 u2=u+uUnder*vec2(sin(u.y*17.+uTime*1.9),cos(u.x*14.+uTime*1.6))*.0028; vec2 d=u2-.5; float r=dot(d,d); vec2 k=d*r*(.012+.05*uFear)*uFx; vec3 c=vec3(texture(uT,u2+k).r,texture(uT,u2).g,texture(uT,u2-k).b); vec3 b=texture(uB,u2).rgb; c=mix(c,b,.075); c*=(1.-r*.75*uFx)*(1.-smoothstep(.12,.55,r)*uFear*.85)*(1.-uFade); c=srgb(aces(c*uExposure*1.5)); c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),uFear*.35); float g=ign(gl_FragCoord.xy+fract(uTime*7.13)*311.)-.5; c+=g*(.022*uFx*(1.-.6*lum(c))+1./255.); o=vec4(c,1.); }`;
+export const finalF = common + `uniform sampler2D uT,uB; uniform float uFx; in vec2 u; out vec4 o; uniform float uFear,uFade,uLens; void main(){ vec2 u2=u+uUnder*vec2(sin(u.y*17.+uTime*1.9),cos(u.x*14.+uTime*1.6))*.0028; float ld=0.;
+  if(uLens>.01&&uUnder<.5){ // water running down the lens after you come up
+    for(int i=0;i<2;i++){ float s=i==0?9.:17.; vec2 g=vec2(u.x*1.7,u.y)*s; float col=floor(g.x), h=fract(sin(col*91.7+float(i)*7.)*4373.5); g.y+=uTime*(.35+h*1.4)*(1.+.6*sin(uTime*2.+h*20.)); vec2 id=floor(g), q=fract(g)-.5; float r=fract(sin(dot(id,vec2(12.98,78.23)))*43758.5); q.x+=(r-.5)*.5; q.y*=.62; float m=smoothstep(.22,.03,length(q))*step(1.-uLens*.55,r); u2+=q*m*.09; ld+=m; } } vec2 d=u2-.5; float r=dot(d,d); vec2 k=d*r*(.012+.05*uFear)*uFx; vec3 c=vec3(texture(uT,u2+k).r,texture(uT,u2).g,texture(uT,u2-k).b); vec3 b=texture(uB,u2).rgb; c=mix(c,b,.075+ld*.10); c*=(1.-r*.75*uFx)*(1.-smoothstep(.12,.55,r)*uFear*.85)*(1.-uFade); c=srgb(aces(c*uExposure*1.5)); c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),uFear*.35); float g=ign(gl_FragCoord.xy+fract(uTime*7.13)*311.)-.5; c+=g*(.022*uFx*(1.-.6*lum(c))+1./255.); o=vec4(c,1.); }`;

@@ -3,7 +3,7 @@ import { CH, CORE, SHOP, PASS, anyCell, passAt, gridChunk, lampsIn, setSeed } fr
 const fl = Math.floor, R = 16, W = CH + 2 * R, inn = (r, x, z) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1;
 const glassAt = (X, Z) => { const x = X - SHOP.x0, z = Z - SHOP.z0; return z === 51 && ((x > 4 && x < 25) || (x > 32 && x < 55)) && x % 10 !== 4; };
 // how each place is tinted: [floor, wall, ceiling]
-const TINT = { 8: [[.23, .255, .31], [.46, .52, .61], [.78, .84, .93]], 9: [[.42, .43, .50], [.02, .025, .045], [.004, .005, .012]], 10: [[.92, .84, .70], [.88, .78, .60], [.9, .86, .74]], 12: [[.72, .78, .70], [.80, .86, .74], [.8, .84, .74]], 11: [[.9, .9, .85], [.92, .9, .84], [.9, .9, .86]], 0: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] };
+const TINT = { 8: [[.36, .235, .18], [.66, .55, .40], [.84, .80, .72]], 9: [[.42, .41, .44], [.20, .15, .125], [.004, .005, .012]], 10: [[.92, .84, .70], [.88, .78, .60], [.9, .86, .74]], 12: [[.72, .78, .70], [.80, .86, .74], [.8, .84, .74]], 11: [[.9, .9, .85], [.92, .9, .84], [.9, .9, .86]], 0: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] };
 const enc = (v, r) => Math.max(0, Math.min(255, Math.round(Math.pow(Math.max(0, v) / r, 1 / 2.2) * 255)));
 function build(cx, cz) {
   const X0 = cx * CH - R, Z0 = cz * CH - R, solid = new Uint8Array(W * W), F = new Float32Array(W * W), C = new Float32Array(W * W), mat = new Uint8Array(W * W * 2), zone = new Uint8Array(W * W), hard = new Uint8Array(W * W);

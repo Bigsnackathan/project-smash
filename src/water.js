@@ -1,6 +1,8 @@
 // Live water: a ripple simulation around the player, splashes, bubbles and things that float.
 import * as THREE from 'three';
 import { cell } from './level.js';
+// slow swell. The shader draws the same three waves, and swimmers and balls ride on them
+export const swell = { t: 0 }; export const waveAt = (x, z, t = swell.t) => .020 * Math.sin(.9 * x + .5 * z + 1.1 * t) + .013 * Math.sin(-.6 * x + 1.1 * z + 1.5 * t) + .008 * Math.sin(1.7 * x - 1.3 * z + 2.1 * t);
 export const levelAt = (L, x, z) => { const i = cell(L, x, z); return i < 0 || L.solid[i] || L.water[i] < -9 ? null : L.water[i]; };
 export const depthAt = (L, x, z) => { const w = levelAt(L, x, z); return w === null ? 0 : w - L.floor[cell(L, x, z)]; };
 export class Water {
@@ -26,7 +28,11 @@ export class Water {
   splash(x, z, power) { const w = levelAt(this.L, x, z); if (w === null) return; this.drop(x, z, .3 + power * .09, -.05 - power * .025); const n = Math.min(70, 8 + power * 12); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = Math.random() * .7 + .5; this.spawn(x + Math.cos(a) * .18 * s, w + .02, z + Math.sin(a) * .18 * s, Math.cos(a) * s * (.5 + power * .28), (1 + Math.random() * 1.3) * (.7 + power * .30), Math.sin(a) * s * (.5 + power * .28), .006 + Math.random() * .014, 1.6); } }
   bubbles(x, y, z, n = 5) { for (let i = 0; i < n; i++) this.spawn(x + (Math.random() - .5) * .18, y, z + (Math.random() - .5) * .18, (Math.random() - .5) * .2, .5 + Math.random() * .5, (Math.random() - .5) * .2, .006 + Math.random() * .012, 4, 1); }
   // bodies: [{x,y,z,r,vx,vz}] things that can push floats (player, hands, monster)
+  // water running off somebody who has just climbed out
+  drip(x, y, z, k) { for (let i = 0; i < 3; i++) if (Math.random() < k) { const a = Math.random() * 6.28, r = .1 + Math.random() * .14; this.spawn(x + Math.cos(a) * r, y + Math.random() * 1.2, z + Math.sin(a) * r, 0, -.4, 0, .004 + Math.random() * .005, 1.4); } }
+  wave = (x, z) => waveAt(x, z);
   update(dt, t, eye, bodies, col) {
+    swell.t = t;
     let near = false; for (let a = 0; a < 6 && !near; a++) for (const d of [0, 4, 8]) if (levelAt(this.L, eye.x + Math.cos(a) * d, eye.z + Math.sin(a) * d) !== null) { near = true; break; }
     // floats
     for (const b of this.f) { const dist = Math.hypot(b.p.x - eye.x, b.p.z - eye.z); b.o.visible = dist < 45; if (dist > 26) continue; const w = levelAt(this.L, b.p.x, b.p.z), sub = w === null ? 0 : Math.max(0, Math.min(1, (w + (this.wave?.(b.p.x, b.p.z, t) || 0) - (b.p.y - b.r)) / (2 * b.r))), ox = b.p.x, oz = b.p.z, was = b.sub || 0; b.sub = sub;

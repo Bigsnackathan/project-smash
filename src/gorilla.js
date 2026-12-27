@@ -1,10 +1,11 @@
 // Arm-powered movement: hands grip what they touch, pushing moves the body, letting go launches it, bodies bounce.
+import { waveAt } from './water.js';
 import { Vector3 } from 'three';
 import { cell } from './level.js';
 export const TUNE = {
   launch: 1.3,        // speed kept (and boosted) when you push off
   maxSpeed: 8.5,      // m/s
-  swimPull: 2.6, swimMax: 15, swimDrag: 1.15, floatUp: 1.15, // hand strokes, water drag, buoyancy
+  swimPull: 2.9, swimMax: 17, swimDrag: .85, floatUp: 1.15, // hand strokes, water drag, buoyancy
   minLaunch: .35,     // slower pushes just hold you still
   bounceFloor: .55, bounceWall: .65, bounceSoft: .92, // share of impact speed returned; soft = balloons
   minBounce: 1.1,     // softer landings settle instead of bouncing
@@ -20,7 +21,7 @@ export class Collider {
   add(id, list) { const at = []; for (const s of list) { const R = Math.hypot(s[4], s[6]) + .25; s[8] = Math.cos(s[7]); s[9] = Math.sin(s[7]); for (let j = Math.floor(s[3] - R); j <= Math.floor(s[3] + R); j++) for (let i = Math.floor(s[1] - R); i <= Math.floor(s[1] + R); i++) { const k = j * 65536 + i; let l = this.map.get(k); if (!l) this.map.set(k, l = []); l.push(s); at.push([k, s]); } } (this.extra ??= new Map()).set(id, at); }
   remove(id) { for (const [k, s] of this.extra?.get(id) || []) { const l = this.map.get(k), i = l?.indexOf(s); if (i >= 0) l.splice(i, 1); if (l && !l.length) this.map.delete(k); } this.extra?.delete(id); }
   ground(x, z) { const L = this.L, i = cell(L, x, z); if (i < 0) return 0; return L.solid[i] === 0 ? (L.water[i] - L.floor[i] > 1.3 ? L.water[i] - .9 : L.floor[i]) : 0; }
-  water(x, z) { const L = this.L, i = cell(L, x, z); if (i < 0) return -99; return L.solid[i] === 0 && L.water[i] > -9 ? L.water[i] : -99; }
+  water(x, z) { const L = this.L, i = cell(L, x, z); if (i < 0) return -99; return L.solid[i] === 0 && L.water[i] > -9 ? L.water[i] + (L.water[i] - L.floor[i] > 1 ? waveAt(x, z) : 0) : -99; }
   // deepest overlap of a sphere with the world, written to this.c; false when clear
   test(p, r) {
     const L = this.L, c = this.c; let best = 1e-5; const hit = (d, x, y, z, soft, cell) => { if (d > best) { best = d; c.d = d; c.n.set(x, y, z); c.soft = soft; c.cell = cell; } };
